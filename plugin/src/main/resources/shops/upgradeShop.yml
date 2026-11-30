@@ -1,19 +1,19 @@
 data:
   - stack: "IRON_CHESTPLATE;1;Protection;Click here to get more resistance to damage!"
     column: 1
-    row: 0
+    row: 3
     price: 4 of emerald
     properties: protection
 
   - stack: "IRON_SWORD;1;Sharpness;Kill players quicker!."
     column: 3
-    row: 0
+    row: 3
     price: 4 of emerald
     properties: sharpness
 
   - stack: "GOLDEN_PICKAXE;1;Efficiency;Break Blocks quicker!."
     column: 5
-    row: 0
+    row: 3
     price: 4 of emerald
     properties: efficiency
 
@@ -31,29 +31,29 @@ data:
       lore:
         - "§7Upgrade diamond generators to spawn faster"
     column: 7
-    row: 0
+    row: 3
 
   - stack: "BEACON;1;§bHeal Pool;§7Triggers a pool around the base that heals you!"
     column: 1
-    row: 1
+    row: 4
     properties: healpool
     price: 8 of emerald
 
   - stack: "STRING;1;§bBlindness Trap;§7Get informed when an enemy enters a 7 block radius of your base"
     column: 3
-    row: 1
+    row: 4
     properties: blindtrap
     price: 2 of emerald
 
   - stack: "STRING;1;§bMining Fatigue Trap;§7Get informed when an enemy enters a 7 block radius of your base"
     column: 5
-    row: 1
+    row: 4
     properties: minertrap
     price: 2 of emerald
 
   - stack: "STRING;1;§bCounter Offensive Trap;§7Gives jump boost and regeneration to your team when an enemy enters your base"
     column: 7
-    row: 1
+    row: 4
     properties:
       name: trap
       identifier: counter_offensive_trap
