@@ -262,12 +262,11 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
         }
 
         var originalMaxStackSize = newItem.getType().getMaxStackSize();
-        if (
-            !event.isHasAnyExecutions()
-            && clickType.isShiftClick()
-            && originalMaxStackSize > 1
-            && !itemInfo.getFirstPropertyByName("disableShiftBuying").map(v -> v.getPropertyData().getBoolean(false)).orElse(false)
-        ) {
+        if (!event.isHasAnyExecutions()
+                && clickType.isShiftClick()
+                && originalMaxStackSize > 1
+                && !itemInfo.getFirstPropertyByName("disableShiftBuying")
+                        .map(v -> v.getPropertyData().getBoolean(false)).orElse(false)) {
             double priceOfOne = (double) priceAmount / amount;
             double maxStackSize;
             int finalStackSize;
@@ -336,7 +335,8 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             }
 
             AtomicReference<ItemStack> newItemRef = new AtomicReference<ItemStack>(newItem);
-            AtomicReference<org.screamingsandals.lib.item.ItemStack> newMaterialItemRef = new AtomicReference<>(materialItem);
+            AtomicReference<org.screamingsandals.lib.item.ItemStack> newMaterialItemRef = new AtomicReference<>(
+                    materialItem);
             final var result = handlePurchase(player, newItemRef, newMaterialItemRef, itemInfo, type, messageOnFail);
 
             attemptLoreRemoval(newItem);
@@ -350,7 +350,7 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
         // purchase failed, player does not have enough resources to purchase
         if (!shouldBuyStack && !shouldSellStack) {
             if (!SBAConfig.getInstance().node("shop", "removePurchaseMessages").getBoolean()) {
-                if (messageOnFail.get()!=null)
+                if (messageOnFail.get() != null)
                     LanguageService
                             .getInstance()
                             .get(messageOnFail.get())
@@ -371,7 +371,9 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                 LanguageService
                         .getInstance()
                         .get(MessageKeys.SHOP_PURCHASE_SUCCESS)
-                        .replace("%item%", ShopUtil.getNameOrCustomNameOfItem(Objects.requireNonNull(ItemStackFactory.build(newItem))))
+                        .replace("%item%",
+                                ShopUtil.getNameOrCustomNameOfItem(
+                                        Objects.requireNonNull(ItemStackFactory.build(newItem))))
                         .replace("%material%", type.getItemName())
                         .send(event.getPlayer());
             }
@@ -528,7 +530,8 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                             player, event.getStack().as(ItemStack.class), propertyData);
                     Bukkit.getServer().getPluginManager().callEvent(applyEvent);
 
-                    event.setStack(Objects.requireNonNullElse(ItemStackFactory.build(applyEvent.getStack()), event.getStack()));
+                    event.setStack(Objects.requireNonNullElse(ItemStackFactory.build(applyEvent.getStack()),
+                            event.getStack()));
                 }
             });
 
@@ -543,7 +546,8 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
     public abstract void onPreGenerateItem(ItemRenderEvent event);
 
     public abstract Map.Entry<Boolean, Boolean> handlePurchase(Player player, AtomicReference<ItemStack> newItem,
-            AtomicReference<org.screamingsandals.lib.item.ItemStack> materialItem, PlayerItemInfo itemInfo, ItemSpawnerType type, AtomicReference<String[]> messageOnFail);
+            AtomicReference<org.screamingsandals.lib.item.ItemStack> materialItem, PlayerItemInfo itemInfo,
+            ItemSpawnerType type, AtomicReference<String[]> messageOnFail);
 
     @NotNull
     public abstract InventorySetBuilder getInventorySetBuilder();
