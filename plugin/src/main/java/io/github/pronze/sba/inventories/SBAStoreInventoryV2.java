@@ -523,7 +523,7 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
                                 if (types.contains(material)) {
                                     if (spawner.getTeam() != null
                                             && spawner.getTeam().getName().equals(team.getName())) {
-                                        if (spawner.getCurrentLevel() < maxLevel)
+                                        if (spawner.getLevel() < maxLevel)
                                             spawnersToUpgrade.add(spawner);
                                     }
                                 }
@@ -549,7 +549,7 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
                                         }
                                     }
                                     if (closestSpawner != null) {
-                                        double newLevel = closestSpawner.getCurrentLevel();
+                                        double newLevel = closestSpawner.getLevel();
                                         if (newLevel < maxLevelF)
                                             spawnersToUpgrade.add(closestSpawner);
                                     }
@@ -557,10 +557,7 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
                             }
 
                             for (var spawner : spawnersToUpgrade) {
-                                double newLevel = spawner.getCurrentLevel() + addLevels;
-                                if (newLevel > maxLevel && maxLevel > 0)
-                                    newLevel = maxLevel;
-                                spawner.setCurrentLevel(newLevel);
+                                spawner.increaseLevel(addLevels);
                             }
 
                             if (spawnersToUpgrade.isEmpty()) {

@@ -4,6 +4,7 @@ import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.commands.CommandManager;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.game.GameTierEvent;
+import io.github.pronze.sba.inventories.SBAStoreInventoryV2;
 import io.github.pronze.sba.lib.lang.LanguageService;
 import io.github.pronze.sba.service.AIService;
 import io.github.pronze.sba.service.DynamicSpawnerLimiterService;
@@ -82,6 +83,7 @@ public class SBAUtil {
     public static Optional<Player> getPlayer(UUID uuid) {
         return Optional.ofNullable(Bukkit.getPlayer(uuid));
     }
+
     public static void unregisterListener(@NotNull Listener listener) {
         Logger.warn("Attempting to unregister, it's safer to restart server: {}", listener.getClass().getSimpleName());
 
@@ -143,17 +145,17 @@ public class SBAUtil {
 
         try {
             var handlers = HandlerList.getRegisteredListeners(plugin);
-            //HandlerList.unregisterAll(plugin);
+            // HandlerList.unregisterAll(plugin);
             // Logger.trace("-----------------------{}-----------------", handlers.size());
             for (var handler : handlers) {
                 unregisterListener(handler.getListener());
-            // String id = handler.getListener().toString();
-            // if (!id.contains("BukkitAudiencesImpl") &&
-            // !id.contains("CloudBukkitListener")
-            // && !id.contains("CommodoreImpl$ServerReloadListener")) {
-            // HandlerList.unregisterAll(handler.getListener());
-            // }
-            // Logger.trace("handler {}", handler.getListener().toString());
+                // String id = handler.getListener().toString();
+                // if (!id.contains("BukkitAudiencesImpl") &&
+                // !id.contains("CloudBukkitListener")
+                // && !id.contains("CommodoreImpl$ServerReloadListener")) {
+                // HandlerList.unregisterAll(handler.getListener());
+                // }
+                // Logger.trace("handler {}", handler.getListener().toString());
             }
             // Logger.trace("-----------------------{}-----------------", handlers.size());
 
@@ -199,14 +201,17 @@ public class SBAUtil {
             } catch (Throwable t) {
 
             }
+            SBAStoreInventoryV2.getInstance().reloadShopCache();
         }
         Logger.warn("Plugin reloaded! Keep in mind that restarting the server is safer!");
         if (sender != null)
             sender.sendMessage("Plugin reloaded! Keep in mind that restarting the server is safer!");
     }
 
-    public static void sendTitle(org.screamingsandals.lib.player.Player player, org.screamingsandals.lib.spectator.Component title, org.screamingsandals.lib.spectator.Component subtitle, int fadeIn, int stay,
-                                 int fadeOut) {
+    public static void sendTitle(org.screamingsandals.lib.player.Player player,
+            org.screamingsandals.lib.spectator.Component title, org.screamingsandals.lib.spectator.Component subtitle,
+            int fadeIn, int stay,
+            int fadeOut) {
         var titleComponent = Title.title(
                 title,
                 subtitle,

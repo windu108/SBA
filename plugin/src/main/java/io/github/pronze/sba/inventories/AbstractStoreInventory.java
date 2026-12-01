@@ -547,4 +547,9 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
 
     @NotNull
     public abstract InventorySetBuilder getInventorySetBuilder();
+
+    public void reloadShopCache() {
+        shopMap.clear();
+        loadNewShop("default", null, true);
+    }
 }
