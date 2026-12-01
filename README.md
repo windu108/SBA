@@ -3,7 +3,7 @@
 This addon is to the ScreamingBedWars Plugin made by ScreamingSandals, it's made to hypixelify certain elements of the plugin such as store,
 player behavior, events, scoreboard and so on. Download this plugin directly from the Spigot [Spigot](https://www.spigotmc.org/resources/sba-screaming-bedwars-addon-1-9-4-1-18-2.99149/)
 
-Supported Versions: [1.9.4-1.18.2]
+Supported Versions: [1.9.4-21.3]
 
 ## Features:
 

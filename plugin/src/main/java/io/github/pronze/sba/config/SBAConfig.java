@@ -109,6 +109,8 @@ public class SBAConfig implements IConfigurator {
                     .build();
 
             configurationNode = loader.load();
+            moveFileIfNeeded("shop.yml");
+            moveFileIfNeeded("upgradeShop.yml");
 
             generator = new ConfigGenerator(loader, configurationNode);
             generator.start()
@@ -703,6 +705,8 @@ public class SBAConfig implements IConfigurator {
 
         try {
             configurationNode = loader.load();
+            moveFileIfNeeded("shop.yml");
+            moveFileIfNeeded("upgradeShop.yml");
         } catch (ConfigurateException e) {
             e.printStackTrace();
         }

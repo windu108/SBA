@@ -1,59 +1,83 @@
 data:
-  - stack: "IRON_CHESTPLATE;1;Protection;Click here to get more resistance to damage!"
+  - stack: "IRON_CHESTPLATE;1;Protection I;Increases resistance to damage!"
     column: 1
     row: 3
     price: 4 of emerald
     properties: protection
 
-  - stack: "IRON_SWORD;1;Sharpness;Kill players quicker!."
+  - stack: "IRON_SWORD;1;Sharpness I;Kill players quicker!."
     column: 3
     row: 3
     price: 4 of emerald
     properties: sharpness
 
-  - stack: "GOLDEN_PICKAXE;1;Efficiency;Break Blocks quicker!."
+  - stack: "GOLDEN_PICKAXE;1;Efficiency I;Break Blocks quicker!."
     column: 5
     row: 3
     price: 4 of emerald
     properties: efficiency
 
-  - price: 4 of iron
+  - stack: "BEACON;1;§bUpgrade Forge I;§7Gives nearby diamond generators a small speed increase"
+    column: 7
+    row: 4
+    properties:
+      name: forge
+      add-levels: 0.1
+      max-level: 1
+      type:
+        - diamond
+    price: 4 of emerald
+
+  - stack: "BEACON;1;§bUpgrade Forge II;§7Gives nearby diamond generators a medium speed increase"
+    column: 3
+    row: 4
     properties:
       name: forge
       add-levels: 0.2
       max-level: 2
       type:
         - diamond
-    stack:
-      type: FURNACE
-      amount: 1
-      display-name: "Diamond Forge Upgrade"
-      lore:
-        - "§7Upgrade diamond generators to spawn faster"
+    price: 8 of emerald
+
+  - stack: "BEACON;1;§bDiamond Forge;§7Gives nearby diamond generators a large speed increase"
+    column: 5
+    row: 4
+    properties:
+      name: forge
+      add-levels: 0.3
+      max-level: 3
+      type:
+        - diamond
+    price: 12 of emerald
+
+  - stack: "BEACON;1;§bProtection III;§7Maximum damage resistance"
     column: 7
-    row: 3
+    row: 4
+    properties:
+      name: protection
+    price: 16 of emerald
 
   - stack: "BEACON;1;§bHeal Pool;§7Triggers a pool around the base that heals you!"
     column: 1
-    row: 4
+    row: 5
     properties: healpool
     price: 8 of emerald
 
   - stack: "STRING;1;§bBlindness Trap;§7Get informed when an enemy enters a 7 block radius of your base"
     column: 3
-    row: 4
+    row: 5
     properties: blindtrap
     price: 2 of emerald
 
   - stack: "STRING;1;§bMining Fatigue Trap;§7Get informed when an enemy enters a 7 block radius of your base"
     column: 5
-    row: 4
+    row: 5
     properties: minertrap
     price: 2 of emerald
 
   - stack: "STRING;1;§bCounter Offensive Trap;§7Gives jump boost and regeneration to your team when an enemy enters your base"
     column: 7
-    row: 4
+    row: 5
     properties:
       name: trap
       identifier: counter_offensive_trap
