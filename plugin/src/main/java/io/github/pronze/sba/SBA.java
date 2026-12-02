@@ -130,7 +130,7 @@ public class SBA implements AddonAPI {
     private static SBA instance;
     public static boolean sbw_0_2_30;
     private List<BaseFix> fixs;
-    public CitizensFix citizensFix ;
+    public CitizensFix citizensFix;
 
     public static SBA getInstance() {
         return instance;
@@ -158,9 +158,10 @@ public class SBA implements AddonAPI {
         instance = this;
 
         if (Main.getVersionNumber() < 109) {
-            //showErrorMessage("Minecraft server is running versions below 1.9.4, please upgrade!");
-            //Bukkit.getServer().getPluginManager().disablePlugin(getPluginInstance());
-            //return;
+            // showErrorMessage("Minecraft server is running versions below 1.9.4, please
+            // upgrade!");
+            // Bukkit.getServer().getPluginManager().disablePlugin(getPluginInstance());
+            // return;
         }
         fixs = new ArrayList<>();
         fixs.add(BungeecordNPC.getInstance());
@@ -170,7 +171,7 @@ public class SBA implements AddonAPI {
         fixs.add(new PerWorldPluginFix());
         fixs.add(new WoolFix());
         fixs.add(new SLib203Fix());
-        fixs.add(citizensFix=new CitizensFix());
+        fixs.add(citizensFix = new CitizensFix());
 
         for (BaseFix fix : fixs) {
             fix.detect();
@@ -194,13 +195,13 @@ public class SBA implements AddonAPI {
             return;
         } else {
             Logger.info("SBA initialized using Bedwars {}", BedwarsAPI.getInstance().getPluginVersion());
-            if (!BedwarsAPI.getInstance().getPluginVersion().startsWith("0.2")) {
-                Logger.error("SBA only support Bedwars version 2");
-                Bukkit.getServer().getPluginManager().disablePlugin(getPluginInstance());
-                return;
+            if (!BedwarsAPI.getInstance().getPluginVersion().startsWith("0.2")
+                    && !BedwarsAPI.getInstance().getPluginVersion().startsWith("0.3")) {
+                Logger.warn("SBA was tested mainly with BedWars 0.2.x/0.3.x, found {}",
+                        BedwarsAPI.getInstance().getPluginVersion());
             }
             if (!List.of("0.2.29", "0.2.30", "0.2.31",
-                            "0.2.31", "0.2.32", "0.2.32.1").stream()
+                    "0.2.31", "0.2.32", "0.2.32.1").stream()
                     .anyMatch(BedwarsAPI.getInstance().getPluginVersion()::equals)) {
                 Logger.warn(
                         "SBA hasn't been tested on this version of Bedwars. If you encounter bugs, use version 0.2.29 to 0.2.32.1. ");
@@ -230,7 +231,8 @@ public class SBA implements AddonAPI {
         Logger.info("SBA Commit is on par with {}", VersionInfo.COMMIT);
         Logger.trace("API has been registered!");
 
-        HologramManager.setPreferDisplayEntities(Main.getConfigurator().config.getBoolean("prefer-1-19-4-display-entities"));
+        HologramManager
+                .setPreferDisplayEntities(Main.getConfigurator().config.getBoolean("prefer-1-19-4-display-entities"));
 
         Logger.setMode(Level.WARNING);
         if (!broken) {
@@ -239,13 +241,12 @@ public class SBA implements AddonAPI {
             }
         }
 
-        if(broken)
-        {
-            new BukkitRunnable(){
-                public void run(){
+        if (broken) {
+            new BukkitRunnable() {
+                public void run() {
                     Bukkit.getServer().getPluginManager().disablePlugin(getPluginInstance());
                 }
-            }.runTaskLater(getJavaPlugin(),20);
+            }.runTaskLater(getJavaPlugin(), 20);
         }
     }
 
@@ -275,6 +276,7 @@ public class SBA implements AddonAPI {
             return;
         }
         Bukkit.getServer().getPluginManager().registerEvents(listener, getPluginInstance());
+        registeredListeners.add(listener);
         Logger.trace("Registered listener: {}", listener.getClass().getSimpleName());
     }
 
@@ -367,6 +369,10 @@ public class SBA implements AddonAPI {
     }
 
     public static org.bukkit.plugin.Plugin getBedwarsPlugin() {
+        var plugin = Bukkit.getPluginManager().getPlugin("ScreamingBedWars");
+        if (plugin != null) {
+            return plugin;
+        }
         return Bukkit.getPluginManager().getPlugin("BedWars");
     }
 
