@@ -556,7 +556,8 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
                                 });
                             }
 
-                            // Some maps do not define team-scoped diamond spawners; keep Diamond Forge meaningful.
+                            // Some maps do not define team-scoped diamond spawners; keep Diamond Forge
+                            // meaningful.
                             if (spawnersToUpgrade.isEmpty() && types.contains("diamond")) {
                                 double closestDistance = Double.MAX_VALUE;
                                 ItemSpawner closestGoldSpawner = null;

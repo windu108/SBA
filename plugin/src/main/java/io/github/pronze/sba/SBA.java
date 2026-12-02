@@ -232,7 +232,8 @@ public class SBA implements AddonAPI {
         Logger.trace("API has been registered!");
 
         HologramManager
-            .setPreferDisplayEntities(Main.getConfigurator().config.getBoolean("prefer-1-19-4-display-entities", true));
+                .setPreferDisplayEntities(
+                        Main.getConfigurator().config.getBoolean("prefer-1-19-4-display-entities", true));
 
         Logger.setMode(Level.WARNING);
         if (!broken) {

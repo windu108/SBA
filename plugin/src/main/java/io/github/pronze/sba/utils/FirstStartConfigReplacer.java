@@ -1,4 +1,5 @@
 package io.github.pronze.sba.utils;
+
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import org.bukkit.Bukkit;
@@ -24,12 +25,13 @@ public class FirstStartConfigReplacer {
     };
 
     public void enableLegacySupport() {
-        //Do change for legacy support.
+        // Do change for legacy support.
         if (Main.isLegacy()) {
-            final var doneChanges =  new AtomicBoolean(false);
+            final var doneChanges = new AtomicBoolean(false);
 
             replacementMap.forEach((key, value) -> {
-                if (Main.getConfigurator().config.getString(key.getKey(), key.getValue()).equalsIgnoreCase(key.getValue())) {
+                if (Main.getConfigurator().config.getString(key.getKey(), key.getValue())
+                        .equalsIgnoreCase(key.getValue())) {
                     Main.getConfigurator().config.set(key.getKey(), value);
                     doneChanges.set(true);
                 }
@@ -58,7 +60,8 @@ public class FirstStartConfigReplacer {
         updateConfig("join-randomly-after-lobby-timeout", true);
         updateConfig("spawner-holograms", false);
         updateConfig("game-start-items", true);
-        updateConfig("gived-game-start-items", List.of("WOODEN_SWORD", "LEATHER_HELMET", "LEATHER_CHESTPLATE", "LEATHER_LEGGINGS", "LEATHER_BOOTS"));
+        updateConfig("gived-game-start-items",
+                List.of("WOODEN_SWORD", "LEATHER_HELMET", "LEATHER_CHESTPLATE", "LEATHER_LEGGINGS", "LEATHER_BOOTS"));
         updateConfig("destroy-placed-blocks-by-explosion-except", "GLASS");
         updateConfig("allowed-commands", List.of("/shout", "/party"));
         updateConfig("scoreboard.enable", false);
@@ -83,39 +86,35 @@ public class FirstStartConfigReplacer {
                         "name", "Emerald",
                         "interval", 60,
                         "translate", "resource_emerald",
-                        "spread", 0.1
-                ),
+                        "spread", 0.1),
                 "diamond", Map.of(
                         "material", "DIAMOND",
                         "color", "BLUE",
                         "name", "Diamond",
                         "interval", 30,
                         "translate", "resource_diamond",
-                        "spread", 0.1
-                ),
+                        "spread", 0.1),
                 "iron", Map.of(
                         "material", "IRON_INGOT",
                         "color", "WHITE",
                         "name", "Iron",
                         "interval", 2.5,
                         "translate", "resource_iron",
-                        "spread", 0.1
-                ),
+                        "spread", 0.1),
                 "gold", Map.of(
                         "material", "GOLD_INGOT",
                         "color", "GOLD",
                         "name", "Gold",
                         "interval", 8,
                         "translate", "resource_gold",
-                        "spread", 0.1
-                )
-        ));
+                        "spread", 0.1)));
         Main.getConfigurator().saveConfig();
     }
 
     @OnPostEnable
     public void onPostEnable() {
-        if(SBA.isBroken())return;
+        if (SBA.isBroken())
+            return;
         enableLegacySupport();
         if (SBAConfig.getInstance().node("first_start").getBoolean(true)) {
             Bukkit.getLogger().info("§aDetected first start");
