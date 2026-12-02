@@ -556,6 +556,30 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
                                 });
                             }
 
+                            // Some maps do not define team-scoped diamond spawners; keep Diamond Forge meaningful.
+                            if (spawnersToUpgrade.isEmpty() && types.contains("diamond")) {
+                                double closestDistance = Double.MAX_VALUE;
+                                ItemSpawner closestGoldSpawner = null;
+                                for (var spawner : game.getItemSpawners()) {
+                                    if (spawner.getItemSpawnerType() == null) {
+                                        continue;
+                                    }
+                                    if ("gold".equalsIgnoreCase(spawner.getItemSpawnerType().getName())) {
+                                        if (spawner.getTeam() != null
+                                                && spawner.getTeam().getName().equals(team.getName())) {
+                                            double distance = team.getTeamSpawn().distance(spawner.getLocation());
+                                            if (distance < closestDistance && spawner.getLevel() < maxLevelF) {
+                                                closestDistance = distance;
+                                                closestGoldSpawner = spawner;
+                                            }
+                                        }
+                                    }
+                                }
+                                if (closestGoldSpawner != null) {
+                                    spawnersToUpgrade.add(closestGoldSpawner);
+                                }
+                            }
+
                             for (var spawner : spawnersToUpgrade) {
                                 spawner.increaseLevel(addLevels);
                             }

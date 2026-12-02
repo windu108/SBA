@@ -67,6 +67,8 @@ public class FirstStartConfigReplacer {
         updateConfig("chat.override", false);
         updateConfig("title.enabled", false);
         updateConfig("items.leavegame", "RED_BED");
+        updateConfig("items.shopcosmetic", "AIR");
+        updateConfig("shopcosmetic", "AIR");
         updateConfig("player-drops", false);
         updateConfig("compass-enabled", true);
         updateConfig("add-wool-to-inventory-on-join", false);

@@ -174,6 +174,15 @@ public class SBAConfig implements IConfigurator {
                         .back();
             generator.saveIfModified();
 
+            var shopCosmetic = node("shop", "shopcosmetic").getString("AIR");
+            if (shopCosmetic != null) {
+                var normalizedShopCosmetic = shopCosmetic.toUpperCase(Locale.ROOT);
+                if (normalizedShopCosmetic.contains("STAINED_GLASS_PANE")) {
+                    node("shop", "shopcosmetic").set("AIR");
+                    saveConfig();
+                }
+            }
+
             // Always ensure generator tier timing defaults exist, even on old configs.
             generator.start().section("upgrades").section("time")
                     .key("Diamond-II").defValue(300)

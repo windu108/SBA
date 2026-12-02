@@ -17,9 +17,9 @@ data:
     price: 4 of emerald
     properties: efficiency
 
-  - stack: "BEACON;1;§bUpgrade Forge I;§7Gives nearby iron & gold generators a small speed increase"
+  - stack: "BLAST_FURNACE;1;§bForge I;§7Gives nearby iron & gold generators a small speed increase"
     column: 7
-    row: 4
+    row: 3
     properties:
       name: forge
       add-levels: 0.1
@@ -29,7 +29,7 @@ data:
         - gold
     price: 4 of emerald
 
-  - stack: "BEACON;1;§bUpgrade Forge II;§7Gives nearby iron & gold generators a medium speed increase"
+  - stack: "BLAST_FURNACE;1;§bForge II;§7Gives nearby iron & gold generators a medium speed increase"
     column: 3
     row: 4
     properties:
@@ -41,7 +41,7 @@ data:
         - gold
     price: 8 of emerald
 
-  - stack: "BEACON;1;§bDiamond Forge;§7Gives nearby diamond generators a large speed increase"
+  - stack: "BLAST_FURNACE;1;§bDiamond Forge;§7Gives nearby diamond generators a large speed increase"
     column: 5
     row: 4
     properties:
@@ -50,18 +50,12 @@ data:
       max-level: 3
       type:
         - diamond
+        - gold
     price: 12 of emerald
 
-  - stack: "BEACON;1;§bProtection III;§7Maximum damage resistance"
+  - stack: "BEACON;1;§bHeal Pool;§7Triggers a pool around the base that heals you!"
     column: 7
     row: 4
-    properties:
-      name: protection
-    price: 16 of emerald
-
-  - stack: "BEACON;1;§bHeal Pool;§7Triggers a pool around the base that heals you!"
-    column: 1
-    row: 5
     properties: healpool
     price: 8 of emerald
 
