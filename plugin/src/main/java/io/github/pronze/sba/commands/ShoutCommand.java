@@ -1,4 +1,5 @@
 package io.github.pronze.sba.commands;
+import io.github.pronze.sba.bedwars.BedWars;
 import cloud.commandframework.annotations.Argument;
 import cloud.commandframework.annotations.CommandDescription;
 import cloud.commandframework.annotations.CommandMethod;
@@ -11,8 +12,7 @@ import org.screamingsandals.lib.spectator.Component;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.game.TeamColor;
+import io.github.pronze.sba.bedwars.TeamColor;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
 import io.github.pronze.sba.config.SBAConfig;
@@ -42,7 +42,7 @@ public class ShoutCommand {
 
         final var wrapper = SBA.getInstance().getPlayerWrapper(player);
 
-        if(!Main.getInstance().isPlayerPlayingAnyGame(player)){
+        if(!BedWars.isPlayerInGame(player)){
             LanguageService
                     .getInstance()
                     .get(MessageKeys.MESSAGE_NOT_IN_GAME)
@@ -50,9 +50,9 @@ public class ShoutCommand {
             return;
         }
 
-        final var bPlayer = Main.getPlayerGameProfile(player);
+        final var bPlayer = BedWars.player(player);
 
-        if(bPlayer.isSpectator){
+        if(bPlayer.isSpectator()){
             LanguageService
                     .getInstance()
                     .get(MessageKeys.COMMAND_DISABLED_FOR_SPECTATORS)
@@ -78,8 +78,8 @@ public class ShoutCommand {
             }
         }
 
-        final var game = Main.getInstance().getGameOfPlayer(player);
-        final var team = game.getTeamOfPlayer(player);
+        final var game = BedWars.gameOf(player);
+        final var team = game.getTeamOfPlayer(BedWars.player(player));
         String color = ChatColor.GRAY.toString();
         if(team != null) {
             color = TeamColor.valueOf(team.getColor().name()).chatColor.toString();

@@ -1,5 +1,6 @@
 package io.github.pronze.sba.listener;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.lib.lang.LanguageService;
@@ -8,7 +9,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.ServiceDependencies;
@@ -30,10 +30,10 @@ public class SpawnerProtectionListener implements Listener {
     {
         final var player = event.getPlayer();
 
-        if (!Main.isPlayerInGame(player))
+        if (!BedWars.isPlayerInGame(player))
             return;
         
-        final var playerGame = Main.getInstance().getGameOfPlayer(player);
+        final var playerGame = BedWars.gameOf(player);
 
         if (SpawnerProtection.getInstance().isProtected(playerGame, event.getBlock().getLocation()))
         {

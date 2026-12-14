@@ -1,5 +1,6 @@
 package io.github.pronze.sba.listener;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.wrapper.PlayerSetting;
 import io.github.pronze.sba.wrapper.SBAPlayerWrapper;
 import me.clip.placeholderapi.PlaceholderAPI;
@@ -9,9 +10,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.game.GameStatus;
-import org.screamingsandals.bedwars.game.TeamColor;
+import io.github.pronze.sba.bedwars.TeamColor;
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
@@ -38,14 +38,14 @@ public class GameChatListener implements Listener {
             return;
         }
 
-        if (Main.getInstance().isPlayerPlayingAnyGame(player)) {
-            final var game = Main.getInstance().getGameOfPlayer(player);
+        if (BedWars.isPlayerInGame(player)) {
+            final var game = BedWars.gameOf(player);
 
             if (game.getStatus() == GameStatus.RUNNING) {
                 if (SBAConfig.getInstance().node("chat-format", "game-chat", "enabled").getBoolean(true)) {
                     event.setCancelled(true);
 
-                    final var bedwarsPlayer = Main.getPlayerGameProfile(player);
+                    final var bedwarsPlayer = BedWars.player(player);
 
                     String format;
                     final var allChatPrefix = SBAConfig
@@ -54,7 +54,7 @@ public class GameChatListener implements Listener {
 
                     boolean all = false;
                     boolean spectator = false;
-                    if (bedwarsPlayer.isSpectator) {
+                    if (bedwarsPlayer.isSpectator()) {
                         format = SBAConfig
                                 .getInstance()
                                 .node("chat-format", "game-chat", "format-spectator").getString();
@@ -71,9 +71,11 @@ public class GameChatListener implements Listener {
                                     .node("chat-format", "game-chat", "format").getString();
                         }
 
-                        var colorName = game.getTeamOfPlayer(player).getColor().name().toUpperCase();
-                        var teamName = game.getTeamOfPlayer(player).getName();
-                        var color = TeamColor.fromApiColor(game.getTeamOfPlayer(player).getColor()).chatColor.toString();
+                        var team = game.getTeamOfPlayer(bedwarsPlayer);
+                        if (team == null) return;
+                        var colorName = team.getColor().name();
+                        var teamName = team.getName();
+                        var color = TeamColor.fromApiColor(team.getColor()).chatColor.toString();
                         format = format
                                 .replace("%color%", color)
                                 .replace("%color_name%", colorName)
@@ -96,20 +98,20 @@ public class GameChatListener implements Listener {
 
                     if (all)
                     {
-                        game.getConnectedPlayers().forEach(gamePlayer -> gamePlayer.sendMessage(finalFormat));
+                        BedWars.players(game).forEach(gamePlayer -> gamePlayer.sendMessage(finalFormat));
                     }
                     else if (spectator)
                     {
-                        game.getConnectedPlayers().forEach(gamePlayer -> {
-                            if(Main.getPlayerGameProfile(gamePlayer).isSpectator)
+                        BedWars.players(game).forEach(gamePlayer -> {
+                            if(BedWars.player(gamePlayer).isSpectator())
                                 gamePlayer.sendMessage(finalFormat);
                         });
                     }
                     else // Team
                     {
-                        var teamName = game.getTeamOfPlayer(player).getName();
-                        game.getConnectedPlayers().forEach(gamePlayer -> {
-                            if(Main.getPlayerGameProfile(gamePlayer).isSpectator||teamName.equals(game.getTeamOfPlayer(gamePlayer).getName()))
+                        var teamName = game.getTeamOfPlayer(BedWars.player(player)).getName();
+                        BedWars.players(game).forEach(gamePlayer -> {
+                            if(BedWars.player(gamePlayer).isSpectator()||teamName.equals(game.getTeamOfPlayer(BedWars.player(gamePlayer)).getName()))
                                 gamePlayer.sendMessage(finalFormat);
                         });
                     }
@@ -122,7 +124,7 @@ public class GameChatListener implements Listener {
                             .node("chat-format", "lobby-chat", "format")
                             .getString();
 
-                    var team = game.getTeamOfPlayer(player);
+                    var team = game.getTeamOfPlayer(BedWars.player(player));
                     var teamColor = team != null ? TeamColor.fromApiColor(team.getColor()).chatColor.toString() : null;
 
                     lobbyChatFormat = lobbyChatFormat
@@ -136,7 +138,7 @@ public class GameChatListener implements Listener {
                     }
 
                     String finalLobbyChatFormat = lobbyChatFormat;
-                    game.getConnectedPlayers().forEach(gamePlayer -> gamePlayer.sendMessage(finalLobbyChatFormat));
+                    BedWars.players(game).forEach(gamePlayer -> gamePlayer.sendMessage(finalLobbyChatFormat));
                 }
             }
         }

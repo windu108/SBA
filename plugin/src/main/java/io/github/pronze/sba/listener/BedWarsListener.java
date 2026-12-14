@@ -1,5 +1,8 @@
 package io.github.pronze.sba.listener;
 
+import java.util.List;
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.events.SBAFinalKillEvent;
@@ -15,7 +18,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -26,11 +28,10 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.events.*;
 import org.screamingsandals.bedwars.api.game.GameStatus;
-import org.screamingsandals.bedwars.game.Game;
-import org.screamingsandals.bedwars.utils.MiscUtils;
+import org.screamingsandals.bedwars.api.game.LocalGame;
+
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.spectator.Component;
 import org.screamingsandals.lib.tasker.DefaultThreads;
@@ -56,8 +57,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
-import static org.screamingsandals.bedwars.lib.lang.I18n.i18nonly;
-
 @Service
 public class BedWarsListener implements Listener {
     private final Map<UUID, BukkitTask> runnableCache = new HashMap<>();
@@ -68,10 +67,23 @@ public class BedWarsListener implements Listener {
     public void registerListener() {
         if(SBA.isBroken())return;
         SBA.getInstance().registerListener(this);
+        registerBedWarsEvents(SBA.getPluginInstance());
     }
 
-    @EventHandler
-    public void onStarted(BedwarsGameStartedEvent e) {
+    void registerBedWarsEvents(Object plugin) {
+        GameStartedEvent.handle(plugin, this::onStarted);
+        PostTargetInvalidatedEvent.handle(plugin, this::onTargetBlockDestroyed);
+        PostRebuildingEvent.handle(plugin, this::onPostRebuildingEvent);
+        GameTickEvent.handle(plugin, this::onGameTick);
+        GameEndingEvent.handle(plugin, this::onOver);
+        GameEndEvent.handle(plugin, this::onEnd);
+        PlayerKilledEvent.handle(plugin, this::onKilled);
+        PlayerRespawnedEvent.handle(plugin, this::onRespawned);
+        PlayerJoinedEvent.handle(plugin, this::onBWLobbyJoin);
+        PlayerLeaveEvent.handle(plugin, this::onBedWarsPlayerLeave);
+    }
+
+    public void onStarted(GameStartedEvent e) {
         Logger.trace("SBA onStarted{}", e);
 
         final var game = e.getGame();
@@ -85,12 +97,12 @@ public class BedWarsListener implements Listener {
     @EventHandler
     public void onBwReload(PluginEnableEvent event) {
         final var pluginName = event.getPlugin().getName();
-        if (pluginName.equalsIgnoreCase(Main.getInstance().getName())) {
+        if (pluginName.equalsIgnoreCase(SBA.getBedwarsPlugin().getName())) {
             if (!SBA.getPluginInstance().isEnabled()) {
                 return;
             }
             Logger.trace("Re registering listeners!");
-            final var listeners = SBA.getInstance().getRegisteredListeners();
+            final var listeners = List.copyOf(SBA.getInstance().getRegisteredListeners());
 
             listeners.forEach(SBA.getInstance()::unregisterListener);
             listeners.forEach(SBA.getInstance()::registerListener);
@@ -99,8 +111,7 @@ public class BedWarsListener implements Listener {
         }
     }
 
-    @EventHandler
-    public void onTargetBlockDestroyed(BedwarsTargetBlockDestroyedEvent e) {
+    public void onTargetBlockDestroyed(PostTargetInvalidatedEvent e) {
 
         final var game = e.getGame();
         ArenaManager
@@ -109,8 +120,7 @@ public class BedWarsListener implements Listener {
                 .ifPresent(arena -> ((Arena) arena).onTargetBlockDestroyed(e));
     }
 
-    @EventHandler
-    public void onPostRebuildingEvent(BedwarsPostRebuildingEvent e) {
+    public void onPostRebuildingEvent(PostRebuildingEvent e) {
 
         final var game = e.getGame();
         ArenaManager
@@ -122,8 +132,7 @@ public class BedWarsListener implements Listener {
                 .removeArena(game);
     }
 
-    @EventHandler
-    public void onGameTick(BedwarsGameTickEvent e) {
+    public void onGameTick(GameTickEvent e) {
         final var game = e.getGame();
         ArenaManager
                 .getInstance()
@@ -131,15 +140,24 @@ public class BedWarsListener implements Listener {
                 .ifPresent(arena -> ((Arena) arena).onGameTick(e));
     }
 
-    @EventHandler
-    public void onOver(BedwarsGameEndingEvent e) {
-        Logger.trace("SBA onOver{}", e);
+    public void onOver(GameEndingEvent event) {
+        ArenaManager.getInstance().get(event.getGame().getName())
+                .ifPresent(arena -> ((Arena) arena).sendResults(event.getWinningTeam()));
+    }
 
-        final var game = e.getGame();
-        ArenaManager
-                .getInstance()
-                .get(game.getName())
-                .ifPresent(arena -> ((Arena) arena).onOver(e));
+    public void onEnd(GameEndEvent event) {
+        ArenaManager.getInstance().get(event.getGame().getName())
+                .ifPresent(arena -> ((Arena) arena).sendResults(null));
+    }
+
+    public void onRespawned(PlayerRespawnedEvent event) {
+        var game = event.getGame();
+        var player = event.getPlayer().as(Player.class);
+        Tasker.runDelayed(DefaultThreads.GLOBAL_THREAD, () -> {
+            if (BedWars.gameOf(player) == game && !event.getPlayer().isSpectator()) {
+                ShopUtil.applyTeamUpgrades(player, game);
+            }
+        }, 2, TaskerTime.TICKS);
     }
 
     public io.github.pronze.sba.party.PartySetting.GameMode gamemodeOf(Player connectedPlayer) {
@@ -152,14 +170,13 @@ public class BedWarsListener implements Listener {
         return ref.get();
     }
 
-    @EventHandler
-    public void onBWLobbyJoin(BedwarsPlayerJoinedEvent e) {
+    public void onBWLobbyJoin(PlayerJoinedEvent e) {
         Logger.trace("SBA onBWLobbyJoin{}", e);
 
-        final var player = e.getPlayer();
+        final var player = e.getPlayer().as(Player.class);
         final var wrappedPlayer = SBA.getInstance().getPlayerWrapper((player));
         final var task = runnableCache.get(player.getUniqueId());
-        final var game = (Game) e.getGame();
+        final var game = e.getGame();
         if (task != null) {
             SBAUtil.cancelTask(task);
         }
@@ -177,7 +194,7 @@ public class BedWarsListener implements Listener {
                     if (party.getSettings()
                             .getGamemode() == io.github.pronze.sba.party.PartySetting.GameMode.PRIVATE) {
                         Logger.trace("Player {} party is private ", player);
-                        game.getConnectedPlayers().forEach(connectedPlayer -> {
+                        BedWars.players(game).forEach(connectedPlayer -> {
                             if (connectedPlayer == player)
                                 return;
                             if (!party.getMembers().contains(SBA.getInstance().getPlayerWrapper(connectedPlayer))) {
@@ -198,7 +215,7 @@ public class BedWarsListener implements Listener {
                     } else {
                         Logger.trace("Player {} party is public ", player);
 
-                        game.getConnectedPlayers().forEach(connectedPlayer -> {
+                        BedWars.players(game).forEach(connectedPlayer -> {
                             if (connectedPlayer == player)
                                 return;
                             if (gamemodeOf(
@@ -215,7 +232,7 @@ public class BedWarsListener implements Listener {
                         });
                     }
                     if (!wrappedPlayer.equals(party.getPartyLeader())) {
-                        if (game != Main.getInstance().getGameOfPlayer(party.getPartyLeader().getInstance())) {
+                        if (game != BedWars.gameOf(party.getPartyLeader().getInstance())) {
                             LanguageService
                                     .getInstance()
                                     .get(MessageKeys.PARTY_MESSAGE_ACCESS_DENIED)
@@ -231,7 +248,7 @@ public class BedWarsListener implements Listener {
                             .get(MessageKeys.PARTY_MESSAGE_WARP)
                             .send(wrappedPlayer);
                 }, () -> {
-                    game.getConnectedPlayers().forEach(connectedPlayer -> {
+                    BedWars.players(game).forEach(connectedPlayer -> {
                         if (gamemodeOf(
                                 connectedPlayer) == io.github.pronze.sba.party.PartySetting.GameMode.PRIVATE) {
                             Logger.trace("Preventing join due as a private party is in the lobby");
@@ -251,13 +268,13 @@ public class BedWarsListener implements Listener {
                 maybeParty.ifPresent(party -> party.getMembers()
                         .stream().filter(member -> !wrappedPlayer.equals(member))
                         .forEach(member -> {
-                            final var memberGame = Main.getInstance().getGameOfPlayer(member.getInstance());
+                            final var memberGame = BedWars.gameOf(member.getInstance());
 
                             Bukkit.getScheduler().runTask(SBA.getPluginInstance(), () -> {
                                 if (game != memberGame) {
                                     if (memberGame != null)
-                                        memberGame.leaveFromGame(member.getInstance());
-                                    game.joinToGame(member.getInstance());
+                                        memberGame.leaveFromGame(BedWars.player(member.getInstance()));
+                                    game.joinToGame(BedWars.player(member.getInstance()));
                                     LanguageService
                                             .getInstance()
                                             .get(MessageKeys.PARTY_MESSAGE_WARP)
@@ -266,7 +283,7 @@ public class BedWarsListener implements Listener {
                             });
                         }));
         } else {
-            game.leaveFromGame(player);
+            game.leaveFromGame(BedWars.player(player));
 
             maybeParty.ifPresent(party -> {
                 LanguageService
@@ -285,8 +302,8 @@ public class BedWarsListener implements Listener {
                     @Override
                     public void run() {
                         if (game.getStatus() == GameStatus.WAITING) {
-                            if (game.getConnectedPlayers().size() >= game.getMinPlayers()) {
-                                String time = game.getFormattedTimeLeft();
+                            if (game.countConnectedPlayers() >= game.getMinPlayers()) {
+                                String time = BedWarsRuntime.timeLeft(game);
                                 if (!time.contains("0-1")) {
                                     String[] units = time.split(":");
                                     int seconds = Integer.parseInt(units[1]) + 1 + Integer.parseInt(units[0]) * 60;
@@ -299,7 +316,7 @@ public class BedWarsListener implements Listener {
                                                 .get(MessageKeys.GAME_STARTS_IN_MESSAGE)
                                                 .replace("%seconds%",
                                                         seconds <= 60 ? String.valueOf(seconds)
-                                                                : game.getFormattedTimeLeft())
+                                                                : BedWarsRuntime.timeLeft(game))
                                                 .toString();
 
                                         message = seconds == 1 ? message
@@ -333,10 +350,9 @@ public class BedWarsListener implements Listener {
         }
     }
 
-    @EventHandler
-    public void onBedWarsPlayerLeave(BedwarsPlayerLeaveEvent e) {
+    public void onBedWarsPlayerLeave(PlayerLeaveEvent e) {
         Logger.trace("SBA EonBedWarsPlayerLeave{}", e);
-        final var player = e.getPlayer();
+        final var player = e.getPlayer().as(Player.class);
         final var task = runnableCache.get(player.getUniqueId());
         final var game = e.getGame();
         ArenaManager
@@ -359,16 +375,16 @@ public class BedWarsListener implements Listener {
 
         player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
 
-        var maybeParty = PartyManager.getInstance().getPartyOf(SBA.getInstance().getPlayerWrapper(e.getPlayer()));
+        var maybeParty = PartyManager.getInstance().getPartyOf(SBA.getInstance().getPlayerWrapper(player));
         if (SBAConfig.getInstance().party().autojoin())
             maybeParty.ifPresent(party -> {
-                if (party.getPartyLeader().getInstance() == e.getPlayer()) {
+                if (party.getPartyLeader().getInstance() == player) {
                     party.getMembers().forEach(member -> {
-                        if (member != e.getPlayer()) {
+                        if (member.getInstance() != player) {
                             Tasker.run(DefaultThreads.GLOBAL_THREAD, () -> {
-                                var memberGame = Main.getInstance().getGameOfPlayer(member.getInstance());
+                                var memberGame = BedWars.gameOf(member.getInstance());
                                 if (memberGame != null) {
-                                    memberGame.leaveFromGame(member.getInstance());
+                                    memberGame.leaveFromGame(BedWars.player(member.getInstance()));
                                 }
                             });
                         }
@@ -381,10 +397,10 @@ public class BedWarsListener implements Listener {
     public void onBedWarsPlayerRespawnEvent(PlayerRespawnEvent e) {
         final var victim = e.getPlayer();
 
-        if (!Main.isPlayerInGame(victim)) {
+        if (!BedWars.isPlayerInGame(victim)) {
             return;
         }
-        final var game = Main.getInstance().getGameOfPlayer(victim);
+        final var game = BedWars.gameOf(victim);
         // query arena instance for access to Victim/Killer data
         Tasker.run(DefaultThreads.GLOBAL_THREAD, () -> {
             ArenaManager
@@ -400,7 +416,7 @@ public class BedWarsListener implements Listener {
     public void onBedwarsPlayerPlay(PlayerGameModeChangeEvent e) {
         final var player = e.getPlayer();
 
-        if (!Main.isPlayerInGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             return;
         }
         if (player.getGameMode() == GameMode.SURVIVAL) {
@@ -422,7 +438,7 @@ public class BedWarsListener implements Listener {
             player.setFlying(false);
             player.setAllowFlight(false);
             player.removePotionEffect(PotionEffectType.INVISIBILITY);
-            final var game = Main.getInstance().getGameOfPlayer(player);
+            final var game = BedWars.gameOf(player);
             final var arena = ArenaManager
                     .getInstance().get(game.getName());
             arena.ifPresent(arena_ -> {
@@ -439,7 +455,7 @@ public class BedWarsListener implements Listener {
                 player.setCollidable(collidableValue.get(player.getUniqueId()));
             }
 
-            final var game = Main.getInstance().getGameOfPlayer(player);
+            final var game = BedWars.gameOf(player);
             ShopUtil.applyTeamUpgrades(player, game);
         }, 2, TaskerTime.TICKS);
 
@@ -449,7 +465,7 @@ public class BedWarsListener implements Listener {
     public void onBedwarsPlayerSpectate(PlayerGameModeChangeEvent e) {
         final var player = e.getPlayer();
 
-        if (!Main.isPlayerInGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             return;
         }
         if (player.getGameMode() == GameMode.SPECTATOR) {
@@ -460,7 +476,8 @@ public class BedWarsListener implements Listener {
         }
         if (!SBAConfig.getInstance().spectator().adventure())
             return;
-        if (Main.getInstance().getGameOfPlayer(player).getOriginalOrInheritedKeepInventory()
+        if (BedWars.gameOf(player).getConfigurationContainer().getOrDefault(
+                org.screamingsandals.bedwars.api.config.GameConfigurationContainer.KEEP_INVENTORY_ON_DEATH, false)
                 && !inventoryContent.containsKey(player.getUniqueId())) {
             inventoryContent.put(player.getUniqueId(),
                     Arrays.asList(player.getInventory().getContents()).stream().map(i -> i != null ? i.clone() : i)
@@ -491,10 +508,10 @@ public class BedWarsListener implements Listener {
                 ItemStack compass = SBAConfig.getInstance().spectator().tracker().get();
                 int compassPosition = SBAConfig.getInstance().spectator().tracker().slot();
 
-                var game = Main.getInstance().getGameOfPlayer(player);
-                var team = game.getTeamOfPlayer(player);
+                var game = BedWars.gameOf(player);
+                var team = game.getTeamOfPlayer(BedWars.player(player));
                 if (team != null)
-                    player.setCompassTarget(team.getTargetBlock());
+                    player.setCompassTarget(BedWars.target(team));
                 player.getInventory().setItem(compassPosition, compass);
             }
 
@@ -518,7 +535,7 @@ public class BedWarsListener implements Listener {
         Logger.info("{} clicked on players teleporter", player);
 
         PlayerTrackerInventory playerTrackerInventory = new PlayerTrackerInventory(
-                Main.getInstance().getGameOfPlayer(player),
+                BedWars.gameOf(player),
 
                 SBAConfig.getInstance().spectator().teleporter().name(),
 
@@ -540,10 +557,10 @@ public class BedWarsListener implements Listener {
         Logger.info("{} clicked on players tracker", player);
 
         PlayerTrackerInventory playerTrackerInventory = new PlayerTrackerInventory(
-                Main.getInstance().getGameOfPlayer(player),
+                BedWars.gameOf(player),
                 SBAConfig.getInstance().spectator().teleporter().name(),
                 (target) -> {
-                    final var game = Main.getInstance().getGameOfPlayer(player);
+                    final var game = BedWars.gameOf(player);
                     ArenaManager
                             .getInstance()
                             .get(game.getName())
@@ -567,7 +584,7 @@ public class BedWarsListener implements Listener {
     public void onBedwarsPlayerFakeSpectate(PlayerGameModeChangeEvent e) {
         final var player = e.getPlayer();
 
-        if (!Main.isPlayerInGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             return;
         }
         if (player.getGameMode() == GameMode.ADVENTURE) {
@@ -583,7 +600,7 @@ public class BedWarsListener implements Listener {
             player.setAllowFlight(true);
             player.setFlying(true);
             player.setCollidable(false);
-            final var game = Main.getInstance().getGameOfPlayer(player);
+            final var game = BedWars.gameOf(player);
             final var arena = ArenaManager
                     .getInstance().get(game.getName());
             arena.ifPresent(arena_ -> {
@@ -599,75 +616,35 @@ public class BedWarsListener implements Listener {
         }
         final var attacker = (Player) e.getDamager();
 
-        if (!Main.isPlayerInGame(attacker)) {
+        if (!BedWars.isPlayerInGame(attacker)) {
             return;
         }
 
-        final var game = (Game) Main.getInstance().getGameOfPlayer(attacker);
+        final var game = BedWars.gameOf(attacker);
 
-        if (!game.isProtectionActive(attacker)) {
+        if (!game.isProtectionActive(BedWars.player(attacker))) {
             return;
         }
 
-        game.removeProtectedPlayer(attacker);
-        if (Main.getConfigurator().config.getBoolean("respawn.show-messages")) {
-            MiscUtils.sendActionBarMessage(attacker, i18nonly("respawn_protection_end"));
+        BedWarsRuntime.endProtection(game, attacker);
+        if (SBA.bedWarsConfig().getBoolean("respawn.show-messages")) {
+            attacker.sendActionBar("Respawn protection ended");
         }
 
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onBedWarsPlayerKilledEvent(PlayerDeathEvent e) {
-        final var victim = e.getEntity();
-
-        if (!Main.isPlayerInGame(victim)) {
-            return;
-        }
-        final var game = Main.getInstance().getGameOfPlayer(victim);
-        // query arena instance for access to Victim/Killer data
-        ArenaManager
-                .getInstance()
-                .get(game.getName())
-                .ifPresent(arena -> {
-                    arena.removeVisualsForPlayer(victim);
-                    // player has died, increment death counter
-                    arena.getPlayerData(victim.getUniqueId())
-                            .ifPresent(victimData -> victimData.setDeaths(victimData.getDeaths() + 1));
-
-                    final var killer = victim.getKiller();
-                    Logger.trace("Killer: {}", killer);
-                    // killer is present
-                    if (killer != null) {
-                        // get victim game profile
-                        final var gVictim = Main.getPlayerGameProfile(victim);
-                        Logger.trace("gVictim: {}", gVictim);
-
-                        if (gVictim == null)
-                            return;
-
-                        // get victim team to check if it was a final kill or not
-                        final var victimTeam = game.getTeamOfPlayer(victim);
-                        Logger.trace("victimTeam: {}", victimTeam);
-
-                        if (victimTeam != null) {
-                            arena.getPlayerData(killer.getUniqueId())
-                                    .ifPresent(killerData -> {
-                                        Logger.trace("Incrementing killer kills to: {}", killerData.getKills() + 1);
-                                        // increment kill counter for killer
-                                        killerData.setKills(killerData.getKills() + 1);
-                                        if (!victimTeam.isAlive()) {
-                                            // increment final kill counter for killer
-                                            killerData.setFinalKills(killerData.getFinalKills() + 1);
-                                            Bukkit.getPluginManager()
-                                                    .callEvent(new SBAFinalKillEvent(game, victim, killer));
-                                            if (SBAConfig.getInstance().node("final-kill-lightning").getBoolean(true)) {
-                                                victim.getWorld().strikeLightningEffect(victim.getLocation());
-                                            }
-                                        }
-                                    });
-                        }
-                    }
-                });
+    public void onKilled(PlayerKilledEvent event) {
+        var game = event.getGame();
+        ArenaManager.getInstance().get(game.getName()).ifPresent(arena -> {
+            boolean finalKill = ((Arena) arena).recordDeath(event);
+            var victim = event.getPlayer().as(Player.class);
+            arena.removeVisualsForPlayer(victim);
+            if (finalKill) {
+                Bukkit.getPluginManager().callEvent(new SBAFinalKillEvent(game, victim, event.getKiller().as(Player.class)));
+                if (SBAConfig.getInstance().node("final-kill-lightning").getBoolean(true)) {
+                    victim.getWorld().strikeLightningEffect(victim.getLocation());
+                }
+            }
+        });
     }
-
 }

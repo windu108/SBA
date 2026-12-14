@@ -7,13 +7,13 @@ import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 @RequiredArgsConstructor
 @Getter
 public class SBASpawnerTierUpgradeEvent extends Event implements Cancellable {
     private static final HandlerList handlerList = new HandlerList();
-    private final Game game;
+    private final LocalGame game;
     private final IRotatingGenerator generator;
     private boolean cancelled = false;
 

@@ -1,5 +1,7 @@
 package io.github.pronze.sba.game;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
@@ -12,6 +14,7 @@ import io.github.pronze.sba.service.DynamicSpawnerLimiterService;
 import io.github.pronze.sba.service.NPCStoreService;
 import io.github.pronze.sba.utils.Logger;
 import io.github.pronze.sba.utils.SBAUtil;
+import io.github.pronze.sba.utils.ShopUtil;
 import io.github.pronze.sba.utils.citizens.HologramTrait;
 import io.github.pronze.sba.utils.citizens.ReturnToStoreTrait;
 import io.github.pronze.sba.visuals.GameScoreboardManager;
@@ -21,25 +24,21 @@ import net.citizensnpcs.trait.SkinTrait;
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.spectator.Component;
 
-import org.apache.commons.lang.StringUtils;
-import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
-import org.bukkit.entity.Bat;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.RunningTeam;
-import org.screamingsandals.bedwars.api.events.BedwarsGameEndingEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsGameTickEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsPostRebuildingEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsTargetBlockDestroyedEvent;
-import org.screamingsandals.bedwars.api.game.Game;
-import org.screamingsandals.bedwars.game.GameStore;
-import org.screamingsandals.bedwars.game.ItemSpawner;
+import org.screamingsandals.bedwars.api.Team;
+import org.screamingsandals.bedwars.api.events.PlayerKilledEvent;
+import org.screamingsandals.bedwars.api.events.GameTickEvent;
+import org.screamingsandals.bedwars.api.events.PostRebuildingEvent;
+import org.screamingsandals.bedwars.api.events.PostTargetInvalidatedEvent;
+import org.screamingsandals.bedwars.api.game.LocalGame;
+import org.screamingsandals.bedwars.api.game.GameStore;
+import org.screamingsandals.bedwars.api.game.ItemSpawner;
 import org.screamingsandals.lib.npc.NPC;
 import org.screamingsandals.lib.tasker.DefaultThreads;
 import org.screamingsandals.lib.tasker.Tasker;
@@ -51,26 +50,27 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public class Arena implements IArena {
-    private static LivingEntity mockEntity = null;
     private final List<IRotatingGenerator> rotatingGenerators;
     private final Map<UUID, InvisiblePlayer> invisiblePlayers;
     private final Map<UUID, GamePlayerData> playerDataMap;
     private final Map<UUID, String> displayNames;
+    private final MatchResults results;
     private final List<BaseGameTask> gameTasks;
     // private final List<NPC> storeNPCS;
     // private final List<NPC> upgradeStoreNPCS;
-    private final Map<org.screamingsandals.bedwars.api.game.GameStore, NPC> stores;
+    private final Map<GameStore, NPC> stores;
     private final GameScoreboardManager scoreboardManager;
-    private final Game game;
+    private final LocalGame game;
     private final IGameStorage storage;
 
     private CitizensWrapper citizens;
 
-    public Arena(@NotNull Game game) {
+    public Arena(@NotNull LocalGame game) {
         this.game = game;
         this.rotatingGenerators = new ArrayList<>();
         this.invisiblePlayers = new HashMap<>();
         this.playerDataMap = new HashMap<>();
+        this.results = new MatchResults(playerDataMap);
         this.displayNames = new HashMap<>();
         this.gameTasks = new ArrayList<>();
         // this.storeNPCS = new ArrayList<>();
@@ -80,7 +80,7 @@ public class Arena implements IArena {
         this.storage = new GameStorage(game);
         this.gameTasks.addAll(GameTaskManager.getInstance().startTasks(this));
         this.scoreboardManager = new GameScoreboardManager(this);
-        this.game.getConnectedPlayers()
+        BedWars.players(this.game)
                 .forEach(player -> registerPlayerData(player.getUniqueId(), GamePlayerData.of(player)));
     }
 
@@ -148,7 +148,7 @@ public class Arena implements IArena {
     }
 
     @Override
-    public @NotNull Game getGame() {
+    public @NotNull LocalGame getGame() {
         return game;
     }
 
@@ -168,14 +168,15 @@ public class Arena implements IArena {
         LanguageService
                 .getInstance()
                 .get(MessageKeys.GAME_START_MESSAGE)
-                .send(game.getConnectedPlayers().stream().map(Players::wrapPlayer)
+                .send(BedWars.players(game).stream().map(Players::wrapPlayer)
                         .toArray(org.screamingsandals.lib.player.Player[]::new));
 
         // spawn rotating generators
         if (SBAConfig.getInstance().node("floating-generator", "enabled").getBoolean()) {
             game.getItemSpawners()
                     .forEach(itemSpawner -> {
-                        if (itemSpawner.getItemSpawnerType() == null) {
+                        var type = itemSpawner.getItemSpawnerType().toSpawnerType(game);
+                        if (type == null) {
                             // Spawners with no valid type should be skipped
                             return;
                         }
@@ -183,15 +184,15 @@ public class Arena implements IArena {
                         boolean found = false;
                         for (var entry : SBAConfig.getInstance().node("floating-generator", "mapping").childrenMap()
                                 .entrySet()) {
-                            if (itemSpawner.getItemSpawnerType().getMaterial().name()
+                            if (type.getItem().as(ItemStack.class).getType().name()
                                     .equalsIgnoreCase(((String) entry.getKey()).toUpperCase())) {
                                 found = true;
                                 var material = Material.valueOf(entry.getValue().getString("AIR"));
-                                createRotatingGenerator((ItemSpawner) itemSpawner, material);
+                                createRotatingGenerator(itemSpawner, material);
                             }
                         }
                         if (!found)
-                            createRotatingGenerator((ItemSpawner) itemSpawner, Material.AIR);
+                            createRotatingGenerator(itemSpawner, Material.AIR);
                     });
         }
 
@@ -203,40 +204,18 @@ public class Arena implements IArena {
                 }
                 game.getGameStores().forEach(store -> {
                     Logger.trace("Replacing store {}", store);
-                    final var nonAPIStore = (GameStore) store;
                     try {
-                        final var villager = nonAPIStore.kill();
-                        if (villager != null) {
-                            Main.unregisterGameEntity(villager);
-                        }
-
-                        if (!SBA.sbw_0_2_30) {
-                            if (mockEntity == null){
-                                // find a better version independent way to mock entities lol
-                                mockEntity = (Bat) game.getGameWorld()
-                                        .spawnEntity(game.getSpectatorSpawn().clone().add(0, 300, 0), EntityType.BAT);
-                                try {
-                                    mockEntity.setAI(false);
-                                } catch (Throwable t) {
-                                    // 1.8.8 doesn't have that
-                                }
-                            }
-
-                            // set fake entity to avoid bw listener npe
-                            Reflect.setField(nonAPIStore, "entity", mockEntity);
-                        }
+                        BedWarsRuntime.removeShopkeeper(store);
                     } catch (Throwable t) {
                         Logger.error(
                                 "SBA cannot unspawn the store, is something preventing the spawning of the stores?");
                         t.printStackTrace();
                     }
 
-                    final var file = store.getShopFile();
-
                     List<Component> name = new ArrayList<Component>();
                     NPCSkin skin = null;
                     try {
-                        if (file != null && StringUtils.containsIgnoreCase(file, "upgrade")) {
+                        if (ShopUtil.storeType(store) == StoreType.UPGRADES) {
                             skin = NPCStoreService.getInstance().getUpgradeShopSkin();
                             name = NPCStoreService.getInstance().getUpgradeShopText();
                         } else {
@@ -247,7 +226,7 @@ public class Arena implements IArena {
                         t.printStackTrace();
                     }
 
-                    final var npc = NPC.of(Objects.requireNonNull(Location.fromPlatform(store.getStoreLocation())))
+                    final var npc = NPC.of(Objects.requireNonNull(Location.fromPlatform(store.getStoreLocation().as(org.bukkit.Location.class))))
                             .displayName(name)
                             .lookAtPlayer(true)
                             .skin(skin)
@@ -255,7 +234,7 @@ public class Arena implements IArena {
 
                     stores.putIfAbsent(store, npc);
 
-                    game.getConnectedPlayers()
+                    BedWars.players(game)
                             .stream()
                             .map(Players::wrapPlayer)
                             .forEach(npc::addViewer);
@@ -275,14 +254,12 @@ public class Arena implements IArena {
 
                 game.getGameStores().forEach(store -> {
                     Logger.trace("Replacing store {}", store);
-                    final var nonAPIStore = (GameStore) store;
                     net.citizensnpcs.api.npc.NPC npc;
                     try {
-                        final var villager = nonAPIStore.kill();
-                        if (villager != null) {
-                            Main.unregisterGameEntity(villager);
-
-                            npc = citizens.getCitizenRegistry().createNPC(villager.getType(), "Name");
+                        var type = store.getEntityType().as(EntityType.class);
+                        if (type != null) {
+                            BedWarsRuntime.removeShopkeeper(store);
+                            npc = citizens.getCitizenRegistry().createNPC(type, "Name");
                             LookClose look = npc.getOrAddTrait(net.citizensnpcs.trait.LookClose.class);
                             look.lookClose(true);
                             Gravity gravity = npc.getOrAddTrait(net.citizensnpcs.trait.Gravity.class);
@@ -293,9 +270,9 @@ public class Arena implements IArena {
                                 Reflect.getMethod(gravity, "gravitate", boolean.class).invoke(true);
                                 Reflect.getMethod(gravity, "setEnabled", boolean.class).invoke(true);
                             }
-                            if (nonAPIStore.getEntityType() == EntityType.PLAYER) {
+                            if (type == EntityType.PLAYER) {
                                 SkinTrait trait = npc.getOrAddTrait(SkinTrait.class);
-                                trait.setSkinName(nonAPIStore.getSkinName());
+                                trait.setSkinName(store.getSkinName());
                             }
                             try {
                                 npc.data().setPersistent(net.citizensnpcs.api.npc.NPC.Metadata.SWIM, false);
@@ -303,35 +280,18 @@ public class Arena implements IArena {
                                 // old citizens
                                 npc.data().setPersistent((net.citizensnpcs.api.npc.NPC.Metadata) Reflect.getField(net.citizensnpcs.api.npc.NPC.Metadata.class, "SWIMMING"), false);
                             }
-                            npc.spawn(nonAPIStore.getStoreLocation());
+                            npc.spawn(store.getStoreLocation().as(org.bukkit.Location.class));
                             npc.getOrAddTrait(ReturnToStoreTrait.class);
                             LivingEntity entity = (LivingEntity) npc.getEntity();
                             entity.setCustomNameVisible(false);
                             npc.data().setPersistent(net.citizensnpcs.api.npc.NPC.Metadata.NAMEPLATE_VISIBLE, false);
 
-                            npc.getNavigator().setTarget(nonAPIStore.getStoreLocation());
-
-                            if (!SBA.sbw_0_2_30) {
-                                if (mockEntity == null) {
-                                    // find a better version independent way to mock entities lol
-                                    mockEntity = (Bat) game.getGameWorld()
-                                            .spawnEntity(game.getSpectatorSpawn().clone().add(0, 300, 0), EntityType.BAT);
-                                    try {
-                                        mockEntity.setAI(false);
-                                    } catch (Throwable t) {
-                                        // 1.8.8 doesn't have that
-                                    }
-                                }
-                                // set fake entity to avoid bw listener npe
-                                Reflect.setField(nonAPIStore, "entity", mockEntity);
-                            }
-
-                            final var file = store.getShopFile();
+                            npc.getNavigator().setTarget(store.getStoreLocation().as(org.bukkit.Location.class));
 
                             List<Component> name = new ArrayList<Component>();
                             NPCSkin skin = null;
                             try {
-                                if (file != null && StringUtils.containsIgnoreCase(file, "upgrade")) {
+                                if (ShopUtil.storeType(store) == StoreType.UPGRADES) {
                                     skin = NPCStoreService.getInstance().getUpgradeShopSkin();
                                     name = NPCStoreService.getInstance().getUpgradeShopText();
                                 } else {
@@ -357,13 +317,12 @@ public class Arena implements IArena {
                 Logger.warn("Disabling NPC due to an exception during creation of NPC: {}. ", t);
             }
         }
-        game.getConnectedPlayers().forEach(p -> {
+        BedWars.players(game).forEach(p -> {
             this.displayNames.put(p.getUniqueId(), p.getDisplayName() + ChatColor.RESET);
         });
     }
 
-    // non api event handler
-    public void onTargetBlockDestroyed(BedwarsTargetBlockDestroyedEvent e) {
+    public void onTargetBlockDestroyed(PostTargetInvalidatedEvent e) {
         final var team = e.getTeam();
         // send bed destroyed message to all players of the team
         final var title = LanguageService
@@ -375,10 +334,10 @@ public class Arena implements IArena {
                 .get(MessageKeys.BED_DESTROYED_SUBTITLE)
                 .toComponent();
 
-        team.getConnectedPlayers()
+        BedWars.players(team)
                 .forEach(player -> SBAUtil.sendTitle(Players.wrapPlayer(player), title, subtitle, 0, 40, 20));
 
-        final var destroyer = e.getPlayer();
+        final var destroyer = e.getInitiator() == null ? null : e.getInitiator().as(Player.class);
         if (destroyer != null) {
             // increment bed destroy data for the destroyer
             getPlayerData(destroyer.getUniqueId())
@@ -386,7 +345,7 @@ public class Arena implements IArena {
         }
     }
 
-    public void onOver(BedwarsPostRebuildingEvent e) {
+    public void onOver(PostRebuildingEvent e) {
         scoreboardManager.destroy();
         gameTasks.forEach(BaseGameTask::stop);
         gameTasks.clear();
@@ -398,9 +357,7 @@ public class Arena implements IArena {
         stores.clear();
 
         if (citizens != null) {
-            citizens.getCitizensStores().values().forEach(npc -> npc.destroy());
-            citizens.getCitizensStores().clear();
-            citizens.getCitizenRegistry().deregisterAll();
+            citizens.destroy();
         }
 
         getInvisiblePlayers().forEach(this::removeHiddenPlayer);
@@ -429,126 +386,42 @@ public class Arena implements IArena {
 
     }
 
-    public void onOver(BedwarsGameEndingEvent e) {
-        // destroy scoreboard manager instance and GameTask, we do not need these
-        // anymore
-
-        final var winner = e.getWinningTeam();
-        if (winner != null) {
-            final var nullStr = LanguageService
-                    .getInstance()
-                    .get(MessageKeys.NONE)
-                    .toString();
-
-            String firstKillerName = nullStr;
-            String firstKillerUsername = nullStr;
-            int firstKillerScore = 0;
-            UUID firstKillerUUID = null;
-
-            for (Map.Entry<UUID, GamePlayerData> entry : playerDataMap.entrySet()) {
-                final var playerData = playerDataMap.get(entry.getKey());
-                final var kills = playerData.getKills();
-                if (kills > 0 && kills > firstKillerScore) {
-                    firstKillerScore = kills;
-                    firstKillerName = playerData.getName();
-                    firstKillerUUID = entry.getKey();
-                }
-            }
-
-            String secondKillerName = nullStr;
-            String secondKillerUsername = nullStr;
-            int secondKillerScore = 0;
-            UUID secondKillerUUID = null;
-
-            for (Map.Entry<UUID, GamePlayerData> entry : playerDataMap.entrySet()) {
-                final var playerData = playerDataMap.get(entry.getKey());
-                final var kills = playerData.getKills();
-                final var name = playerData.getName();
-
-                if (kills > 0 && kills > secondKillerScore && !name.equalsIgnoreCase(firstKillerName)) {
-                    secondKillerName = name;
-                    secondKillerScore = kills;
-                    secondKillerUUID = entry.getKey();
-                }
-            }
-
-            String thirdKillerName = nullStr;
-            String thirdKillerUsername = nullStr;
-            int thirdKillerScore = 0;
-            UUID thirdKillerUUID = null;
-
-            for (Map.Entry<UUID, GamePlayerData> entry : playerDataMap.entrySet()) {
-                final var playerData = playerDataMap.get(entry.getKey());
-                final var kills = playerData.getKills();
-                final var name = playerData.getName();
-                if (kills > 0 && kills > thirdKillerScore && !name.equalsIgnoreCase(firstKillerName) &&
-                        !name.equalsIgnoreCase(secondKillerName)) {
-                    thirdKillerName = name;
-                    thirdKillerScore = kills;
-                    thirdKillerUUID = entry.getKey();
-                }
-            }
-            firstKillerUsername = firstKillerName;
-            secondKillerUsername = secondKillerName;
-            thirdKillerUsername = thirdKillerName;
-
-            firstKillerName = replaceNameWithDisplayName(nullStr, firstKillerName, firstKillerUUID);
-            secondKillerName = replaceNameWithDisplayName(nullStr, secondKillerName, secondKillerUUID);
-            thirdKillerName = replaceNameWithDisplayName(nullStr, thirdKillerName, thirdKillerUUID);
-
-            var victoryTitle = LanguageService
-                    .getInstance()
-                    .get(MessageKeys.VICTORY_TITLE)
-                    .toComponent();
-
-            final var WinTeamPlayers = new ArrayList<String>();
-            winner.getConnectedPlayers()
-                    .forEach(player -> WinTeamPlayers.add(player.getDisplayName() + ChatColor.RESET));
-            winner.getConnectedPlayers()
-                    .forEach(pl -> SBAUtil.sendTitle(Players.wrapPlayer(pl), victoryTitle,
-                            org.screamingsandals.lib.spectator.Component.empty(), 0, 90, 0));
-
-            LanguageService
-                    .getInstance()
-                    .get(MessageKeys.OVERSTATS_MESSAGE)
-                    .replace("%color%",
-                            org.screamingsandals.bedwars.game.TeamColor.valueOf(winner.getColor().name()).chatColor
-                                    .toString())
-                    .replace("%win_team%", winner.getName())
-                    .replace("%winners%", WinTeamPlayers.toString())
-                    .replace("%first_killer_name%", firstKillerName)
-                    .replace("%first_killer_username%", firstKillerUsername)
-                    .replace("%second_killer_name%", secondKillerName)
-                    .replace("%second_killer_username%", secondKillerUsername)
-                    .replace("%third_killer_name%", thirdKillerName)
-                    .replace("%third_killer_username%", thirdKillerUsername)
-                    .replace("%first_killer_score%", String.valueOf(firstKillerScore))
-                    .replace("%second_killer_score%", String.valueOf(secondKillerScore))
-                    .replace("%third_killer_score%", String.valueOf(thirdKillerScore))
-
-                    .send(game.getConnectedPlayers().stream().map(Players::wrapPlayer)
-                            .toArray(org.screamingsandals.lib.player.Player[]::new));
-        }
+    public boolean recordDeath(PlayerKilledEvent event) {
+        return results.recordDeath(event);
     }
 
-    private String replaceNameWithDisplayName(final String nullStr, String firstKillerName, UUID playeruuid) {
-        if (!firstKillerName.equals(nullStr)) {
-            var firstPlayer = Bukkit.getPlayer(firstKillerName);
-            if (firstPlayer != null) {
-                firstKillerName = firstPlayer.getDisplayName() + ChatColor.RESET;
-            } else {
-                firstKillerName = this.displayNames.get(playeruuid);
-            }
+    public void sendResults(Team winner) {
+        // The winner event precedes the end event. Timeouts only fire the latter.
+        if (!results.beginAnnouncement()) return;
+        var language = LanguageService.getInstance();
+        var none = language.get(MessageKeys.NONE).toString();
+        var players = BedWars.players(game);
+        players.forEach(player -> displayNames.put(player.getUniqueId(), player.getDisplayName() + ChatColor.RESET));
+        var winners = winner == null ? List.<Player>of() : BedWars.players(winner);
+        var names = winners.stream().map(player -> player.getDisplayName() + ChatColor.RESET)
+                .collect(Collectors.joining(", "));
+        var message = language.get(MessageKeys.OVERSTATS_MESSAGE)
+                .replace("%color%", winner == null ? "" : io.github.pronze.sba.bedwars.TeamColor
+                        .fromApiColor(winner.getColor()).chatColor.toString())
+                .replace("%win_team%", winner == null ? none : winner.getName())
+                .replace("%winners%", names.isEmpty() ? none : names);
+        results.placeholders(displayNames, none).forEach(message::replace);
+        message.send(players.stream().map(Players::wrapPlayer)
+                .toArray(org.screamingsandals.lib.player.Player[]::new));
+
+        if (winner != null) {
+            var victoryTitle = language.get(MessageKeys.VICTORY_TITLE).toComponent();
+            winners.forEach(player -> SBAUtil.sendTitle(Players.wrapPlayer(player), victoryTitle,
+                    Component.empty(), 0, 90, 0));
         }
-        return firstKillerName;
     }
 
     @Override
     public void createRotatingGenerator(@NotNull ItemSpawner itemSpawner, @NotNull Material rotationMaterial) {
         final var generator = new RotatingGenerator(itemSpawner, new ItemStack(rotationMaterial),
-                itemSpawner.getLocation());
+                itemSpawner.getLocation().as(org.bukkit.Location.class));
         if (generator.getStack().getType() != Material.AIR)
-            generator.spawn(game.getConnectedPlayers());
+            generator.spawn(BedWars.players(game));
 
         var dyn = DynamicSpawnerLimiterService.getInstance();
         generator.setTierLevel(dyn.getStartingTier(game, itemSpawner));
@@ -582,41 +455,41 @@ public class Arena implements IArena {
     }
 
     @Override
-    public @NotNull Map<org.screamingsandals.bedwars.api.game.GameStore, NPC> getStores() {
+    public @NotNull Map<GameStore, NPC> getStores() {
         return Map.copyOf(stores);
     }
 
     @Override
-    public @NotNull Map<org.screamingsandals.bedwars.api.game.GameStore, net.citizensnpcs.api.npc.NPC> getCitizensStores() {
-        return Map.copyOf(citizens.getCitizensStores());
+    public @NotNull Map<GameStore, net.citizensnpcs.api.npc.NPC> getCitizensStores() {
+        return citizens == null ? Map.of() : Map.copyOf(citizens.getCitizensStores());
     }
 
     Map<Player, Player> tracking = new HashMap<>();
 
     public void track(Player source, Player target) {
-        if (!game.isPlayerInAnyTeam(source))
+        if (!game.isPlayerInAnyTeam(BedWars.player(source)))
             return;
-        if (!game.isPlayerInAnyTeam(target))
+        if (!game.isPlayerInAnyTeam(BedWars.player(target)))
             return;
         tracking.put(source, target);
     }
 
-    public void onGameTick(BedwarsGameTickEvent e) {
-        Game game = e.getGame();
-        for (var p : game.getConnectedPlayers()) {
+    public void onGameTick(GameTickEvent e) {
+        LocalGame game = e.getGame();
+        for (var p : BedWars.players(game)) {
             Player target = tracking.get(p);
             if (target != null) {
-                if (game.getConnectedPlayers().contains(target)) {
+                if (BedWars.players(game).contains(target)) {
                     p.setCompassTarget(target.getLocation());
                 } else
                     tracking.remove(p);
             } else {
-                RunningTeam rt = game.getTeamOfPlayer(p);
+                Team rt = game.getTeamOfPlayer(BedWars.player(p));
                 if (rt != null) {
-                    if (rt.isTargetBlockExists())
-                        p.setCompassTarget(rt.getTargetBlock());
+                    if (rt.getTarget().isValid())
+                        p.setCompassTarget(BedWars.target(rt));
                     else
-                        p.setCompassTarget(rt.getTeamSpawn());
+                        p.setCompassTarget(BedWars.spawn(rt));
                 }
             }
         }

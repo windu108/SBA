@@ -1,9 +1,8 @@
 package io.github.pronze.sba.fix;
 
+import io.github.pronze.sba.SBA;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.lib.utils.reflect.Reflect;
 
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.utils.Logger;
@@ -30,7 +29,7 @@ public class PerWorldPluginFix extends BaseFix {
     public void fix(SBAConfig cfg) {
         if(isProblematic)
         {
-            Bukkit.getServer().getPluginManager().disablePlugin(Main.getInstance());
+            Bukkit.getServer().getPluginManager().disablePlugin(SBA.getPluginInstance());
         }
     }
 

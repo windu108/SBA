@@ -60,6 +60,7 @@ public class LanguageService implements ILanguageService {
                     .nodeStyle(NodeStyle.BLOCK)
                     .build();
             configurationNode = loader.load();
+            separateResults(configurationNode);
         } catch (Exception ex) {
             Bukkit.getLogger().warning("There was an error loading language file! Falling back to English.");
             configurationNode = fallbackNode;
@@ -68,6 +69,34 @@ public class LanguageService implements ILanguageService {
         if (configurationNode == null) {
             configurationNode = fallbackNode;
         }
+    }
+
+    // Earlier English files appended the whole results banner to game-start.message.
+    // Split the loaded copy only, keeping any customized file on disk intact.
+    static void separateResults(ConfigurationNode language) throws SerializationException {
+        var start = language.node("game-start", "message");
+        if (!start.isList()) return;
+        var lines = start.getList(String.class, List.of());
+        int split = resultsStart(lines);
+        if (split < 0) return;
+        var end = language.node("overstats", "message");
+        if (end.virtual()) end.set(lines.subList(split, lines.size()));
+        start.set(lines.subList(0, split));
+    }
+
+    static int resultsStart(List<String> lines) {
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            if (line.contains("%win_team%") || line.contains("%winners%") || line.contains("%first_killer_")
+                    || line.contains("%second_killer_") || line.contains("%third_killer_")) {
+                // Keep the repeated heading with the results in the old bundled layout.
+                if (i >= 4 && lines.get(i - 4).contains("■■■") && lines.get(i - 2).contains("Bed Wars")) {
+                    return i - 4;
+                }
+                return i;
+            }
+        }
+        return -1;
     }
 
     private ConfigurationNode loadBundledEnglishNode() {

@@ -1,5 +1,6 @@
 package io.github.pronze.sba.data;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +12,6 @@ import java.util.stream.Collectors;
 
 import org.bukkit.Location;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.api.RunningTeam;
 import org.screamingsandals.bedwars.api.Team;
 
 /**
@@ -83,7 +83,7 @@ public class GameTeamData {
      * @return a new GameTeamData instance
      */
     public static GameTeamData of(@NotNull Team team) {
-        return new GameTeamData(team.getTargetBlock());
+        return new GameTeamData(BedWars.target(team));
     }
 
     private Map<String, Integer> enchantLevel = new HashMap<>();

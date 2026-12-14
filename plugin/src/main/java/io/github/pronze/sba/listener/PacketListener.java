@@ -1,7 +1,7 @@
 package io.github.pronze.sba.listener;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import org.bukkit.entity.Player;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.lib.event.OnEvent;
 import org.screamingsandals.lib.impl.nms.accessors.network.protocol.game.ClientboundSetEquipmentPacketAccessor;
 import org.screamingsandals.lib.impl.nms.accessors.network.protocol.game.ClientboundUpdateMobEffectPacketAccessor;
@@ -25,13 +25,13 @@ public class PacketListener {
 
         if (ClientboundUpdateMobEffectPacketAccessor.TYPE.get().isInstance(packet)) {
             final var entityId = (int) Reflect.getField(packet, ClientboundUpdateMobEffectPacketAccessor.FIELD_ENTITY_ID.get());
-            final var playerGame = Main.getInstance().getGameOfPlayer(player);
+            final var playerGame = BedWars.gameOf(player);
             if (playerGame == null) {
                 return;
             }
 
             Player equipper = null;
-            for (var gamePlayer : playerGame.getConnectedPlayers()) {
+            for (var gamePlayer : BedWars.players(playerGame)) {
                 if (gamePlayer.getEntityId() == entityId) {
                     equipper = gamePlayer;
                     break;
@@ -51,7 +51,7 @@ public class PacketListener {
             }
 
             final var arena = maybeArena.get();
-            if (arena.isPlayerHidden(equipper) && playerGame.getTeamOfPlayer(equipper) != playerGame.getTeamOfPlayer(player)) {
+            if (arena.isPlayerHidden(equipper) && playerGame.getTeamOfPlayer(BedWars.player(equipper)) != playerGame.getTeamOfPlayer(BedWars.player(player))) {
                 event.setCancelled(true);
             }
         }
@@ -70,12 +70,12 @@ public class PacketListener {
             final var entityId = (int) Reflect.getField(packet, ClientboundSetEquipmentPacketAccessor.FIELD_ENTITY.get());
 
             Player equipper = null;
-            final var playerGame = Main.getInstance().getGameOfPlayer(player);
+            final var playerGame = BedWars.gameOf(player);
             if (playerGame == null) {
                 return;
             }
 
-            for (var gamePlayer : playerGame.getConnectedPlayers()) {
+            for (var gamePlayer : BedWars.players(playerGame)) {
                 if (gamePlayer.getEntityId() == entityId) {
                     equipper = gamePlayer;
                     break;
@@ -95,7 +95,7 @@ public class PacketListener {
             }
 
             final var arena = maybeArena.get();
-            if (arena.isPlayerHidden(equipper) && playerGame.getTeamOfPlayer(equipper) != playerGame.getTeamOfPlayer(player)) {
+            if (arena.isPlayerHidden(equipper) && playerGame.getTeamOfPlayer(BedWars.player(equipper)) != playerGame.getTeamOfPlayer(BedWars.player(player))) {
                 final var hiddenEquipper = arena.getHiddenPlayer(equipper.getUniqueId()).orElseThrow();
                 if (hiddenEquipper.isJustEquipped()) {
                     hiddenEquipper.setJustEquipped(false);

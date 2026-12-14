@@ -1,5 +1,6 @@
 package io.github.pronze.sba.commands;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import cloud.commandframework.annotations.CommandDescription;
 import cloud.commandframework.annotations.CommandMethod;
 import cloud.commandframework.annotations.CommandPermission;
@@ -11,7 +12,6 @@ import io.github.pronze.sba.utils.citizens.Strategy;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.game.GameStatus;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
@@ -44,7 +44,7 @@ public class AICommand implements Listener {
             final @NotNull Player player) {
         final var wrapper = SBA.getInstance().getPlayerWrapper(player);
 
-        if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             LanguageService
                     .getInstance()
                     .get(MessageKeys.MESSAGE_NOT_IN_GAME)
@@ -52,12 +52,12 @@ public class AICommand implements Listener {
             return;
         }
 
-        final var game = Main.getInstance().getGameOfPlayer(player);
+        final var game = BedWars.gameOf(player);
 
-        Optional<Player> aiPlayer = game.getConnectedPlayers().stream().filter(pl -> AIService.getInstance().isNPC(pl))
+        Optional<Player> aiPlayer = BedWars.players(game).stream().filter(pl -> AIService.getInstance().isNPC(pl))
                 .findFirst();
         aiPlayer.ifPresent(pl -> {
-            game.leaveFromGame(pl);
+            game.leaveFromGame(BedWars.player(pl));
         });
     }
 
@@ -68,14 +68,14 @@ public class AICommand implements Listener {
             final @NotNull Player player) {
         final var wrapper = SBA.getInstance().getPlayerWrapper(player);
 
-        if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             LanguageService
                     .getInstance()
                     .get(MessageKeys.MESSAGE_NOT_IN_GAME)
                     .send(wrapper);
             return;
         }
-        final var game = Main.getInstance().getGameOfPlayer(player);
+        final var game = BedWars.gameOf(player);
 
         if (game.getStatus() == GameStatus.WAITING) {
 
@@ -85,7 +85,7 @@ public class AICommand implements Listener {
                 AIService.getInstance().spawnAI(player.getLocation()).thenAccept(ai -> {
                     int current_ = game.countConnectedPlayers();
                     if (current_ < maxPlayer) {
-                        game.joinToGame(ai);
+                        game.joinToGame(BedWars.player(ai));
                     } else {
                         AIService.getInstance().getNPC(ai).destroy();
                     }
@@ -101,14 +101,14 @@ public class AICommand implements Listener {
             final @NotNull Player player) {
         final var wrapper = SBA.getInstance().getPlayerWrapper(player);
 
-        if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             LanguageService
                     .getInstance()
                     .get(MessageKeys.MESSAGE_NOT_IN_GAME)
                     .send(wrapper);
             return;
         }
-        final var game = Main.getInstance().getGameOfPlayer(player);
+        final var game = BedWars.gameOf(player);
 
         if (game.getStatus() == GameStatus.WAITING) {
 
@@ -119,7 +119,7 @@ public class AICommand implements Listener {
                         .thenAccept(ai -> {
                             int current_ = game.countConnectedPlayers();
                             if (current_ < maxPlayer) {
-                                game.joinToGame(ai);
+                                game.joinToGame(BedWars.player(ai));
                             } else {
                                 AIService.getInstance().getNPC(ai).destroy();
                             }
@@ -135,14 +135,14 @@ public class AICommand implements Listener {
             final @NotNull Player player) {
         final var wrapper = SBA.getInstance().getPlayerWrapper(player);
 
-        if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             LanguageService
                     .getInstance()
                     .get(MessageKeys.MESSAGE_NOT_IN_GAME)
                     .send(wrapper);
             return;
         }
-        final var game = Main.getInstance().getGameOfPlayer(player);
+        final var game = BedWars.gameOf(player);
 
         if (game.getStatus() == GameStatus.WAITING) {
 
@@ -153,7 +153,7 @@ public class AICommand implements Listener {
                         .thenAccept(ai -> {
                             int current_ = game.countConnectedPlayers();
                             if (current_ < maxPlayer) {
-                                game.joinToGame(ai);
+                                game.joinToGame(BedWars.player(ai));
                             } else {
                                 AIService.getInstance().getNPC(ai).destroy();
                             }
@@ -169,14 +169,14 @@ public class AICommand implements Listener {
             final @NotNull Player player) {
         final var wrapper = SBA.getInstance().getPlayerWrapper(player);
 
-        if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             LanguageService
                     .getInstance()
                     .get(MessageKeys.MESSAGE_NOT_IN_GAME)
                     .send(wrapper);
             return;
         }
-        final var game = Main.getInstance().getGameOfPlayer(player);
+        final var game = BedWars.gameOf(player);
 
         if (game.getStatus() == GameStatus.WAITING) {
 
@@ -187,7 +187,7 @@ public class AICommand implements Listener {
                         .thenAccept(ai -> {
                             int current_ = game.countConnectedPlayers();
                             if (current_ < maxPlayer) {
-                                game.joinToGame(ai);
+                                game.joinToGame(BedWars.player(ai));
                             } else {
                                 AIService.getInstance().getNPC(ai).destroy();
                             }
@@ -203,14 +203,14 @@ public class AICommand implements Listener {
             final @NotNull Player player) {
         final var wrapper = SBA.getInstance().getPlayerWrapper(player);
 
-        if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             LanguageService
                     .getInstance()
                     .get(MessageKeys.MESSAGE_NOT_IN_GAME)
                     .send(wrapper);
             return;
         }
-        final var game = Main.getInstance().getGameOfPlayer(player);
+        final var game = BedWars.gameOf(player);
 
         if (game.getStatus() == GameStatus.WAITING) {
 
@@ -221,7 +221,7 @@ public class AICommand implements Listener {
                         .thenAccept(ai -> {
                             int current_ = game.countConnectedPlayers();
                             if (current_ < maxPlayer) {
-                                game.joinToGame(ai);
+                                game.joinToGame(BedWars.player(ai));
                             } else {
                                 AIService.getInstance().getNPC(ai).destroy();
                             }

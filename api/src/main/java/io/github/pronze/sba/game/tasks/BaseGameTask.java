@@ -2,7 +2,7 @@ package io.github.pronze.sba.game.tasks;
 
 import io.github.pronze.sba.game.IArena;
 import lombok.Data;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.GameStatus;
 import org.screamingsandals.lib.tasker.DefaultThreads;
 import org.screamingsandals.lib.tasker.Tasker;
@@ -15,7 +15,7 @@ import java.util.UUID;
 public abstract class BaseGameTask {
     private final UUID uuid;
     protected IArena arena;
-    protected Game game;
+    protected LocalGame game;
     private long duration;
     private TaskerTime timeUnit;
     private Task task;

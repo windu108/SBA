@@ -1,15 +1,12 @@
 package io.github.pronze.sba.utils.citizens;
 
-import java.util.ArrayList;
-import java.util.List;
+import io.github.pronze.sba.bedwars.BedWars;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 import io.github.pronze.sba.utils.Logger;
 import io.github.pronze.sba.utils.citizens.FakeDeathTrait.AiGoal;
@@ -41,18 +38,18 @@ public class AttackOtherGoal implements FakeDeathTrait.AiGoal {
 
         if (targetBlock == null || fakeDeathTrait.blockPlace().isEmpty(targetBlock)) {
 
-            Game g = Main.getInstance().getGameOfPlayer(aiPlayer);
+            LocalGame g = BedWars.gameOf(aiPlayer);
             if (g != null) {
-                var team = g.getTeamOfPlayer(aiPlayer);
+                var team = g.getTeamOfPlayer(BedWars.player(aiPlayer));
                 if (team != null) {
                     double distance = Double.MAX_VALUE;
-                    for (var otherTeam : g.getRunningTeams()) {
+                    for (var otherTeam : g.getActiveTeams()) {
                         if (!otherTeam.getName().equals(team.getName())) {
-                            if (otherTeam.isTargetBlockExists()) {
-                                var distanceToCheck = otherTeam.getTargetBlock().distance(currentLocation);
+                            if (otherTeam.getTarget().isValid()) {
+                                var distanceToCheck = BedWars.target(otherTeam).distance(currentLocation);
                                 if (distanceToCheck < distance) {
                                     distance = distanceToCheck;
-                                    targetBlock = otherTeam.getTargetBlock().getBlock();
+                                    targetBlock = BedWars.target(otherTeam).getBlock();
                                     Logger.trace("AttackOtherGoal::AI will target {} ", targetBlock);
                                 }
                             } 
@@ -63,14 +60,14 @@ public class AttackOtherGoal implements FakeDeathTrait.AiGoal {
         }
         if (targetBlock == null && targetPlayer == null || (targetPlayer != null
                 && (targetPlayer.isDead() || targetPlayer.getGameMode() == GameMode.SPECTATOR))) {
-            Game g = Main.getInstance().getGameOfPlayer(aiPlayer);
+            LocalGame g = BedWars.gameOf(aiPlayer);
             if (g != null) {
-                var team = g.getTeamOfPlayer(aiPlayer);
+                var team = g.getTeamOfPlayer(BedWars.player(aiPlayer));
                 if (team != null) {
                     double distance = Double.MAX_VALUE;
-                    for (var otherTeam : g.getRunningTeams()) {
+                    for (var otherTeam : g.getActiveTeams()) {
                         if (otherTeam.isAlive() && !otherTeam.getName().equals(team.getName())) {
-                            for (Player p : otherTeam.getConnectedPlayers()) {
+                            for (Player p : BedWars.players(otherTeam)) {
                                 var distanceToCheck = p.getLocation().distance(currentLocation);
                                 if (!p.isDead() && p.getGameMode() == GameMode.SURVIVAL && distanceToCheck < distance) {
                                     distance = distanceToCheck;

@@ -1,5 +1,7 @@
 package io.github.pronze.sba.utils.citizens;
 
+import io.github.pronze.sba.bedwars.BedWars;
+import org.screamingsandals.bedwars.api.types.server.LocationHolder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -16,7 +18,7 @@ import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.service.AIService;
@@ -115,10 +117,10 @@ public class FakeDeathTrait extends Trait {
             Player npcEntity = (Player) npc.getEntity();
             if (oldPlayerObject != null && npcEntity != oldPlayerObject) {
                 if (game != null) {
-                    game.getRunningTeams().forEach(
+                    game.getActiveTeams().forEach(
                             team -> {
-                                if (team.isPlayerInTeam(oldPlayerObject)) {
-                                    game.leaveFromGame(oldPlayerObject);
+                                if (team.isPlayerInTeam(BedWars.player(oldPlayerObject))) {
+                                    game.leaveFromGame(BedWars.player(oldPlayerObject));
                                 }
                             });
                 }
@@ -163,7 +165,7 @@ public class FakeDeathTrait extends Trait {
 
     int timer = 0;
     int timerPickup = 5;
-    private Game game;
+    private LocalGame game;
 
     List<Entity> getNearbyEntities(int range) {
         return npc.getEntity().getNearbyEntities(range, range, range);
@@ -172,7 +174,7 @@ public class FakeDeathTrait extends Trait {
     @Override
     public void run() {
         if (game != null) {
-            if (!game.isLocationInArena(getPlayerObject().getLocation())
+            if (!game.isLocationInArena(LocationHolder.of(getPlayerObject().getLocation()))
                     && getPlayerObject().getGameMode() == GameMode.SURVIVAL) {
                 AIService.getInstance().die(getPlayerObject());
             }
@@ -245,7 +247,7 @@ public class FakeDeathTrait extends Trait {
         void doGoal();
     }
 
-    public void joinBedwarsGame(Game game) {
+    public void joinBedwarsGame(LocalGame game) {
         this.game = game;
     }
 }

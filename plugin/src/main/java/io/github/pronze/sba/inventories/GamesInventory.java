@@ -1,5 +1,6 @@
 package io.github.pronze.sba.inventories;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.events.SBAGamesInventoryOpenEvent;
 import io.github.pronze.sba.lib.lang.LanguageService;
@@ -20,8 +21,7 @@ import org.screamingsandals.simpleinventories.inventory.Property;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.utils.ShopUtil;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.GameStatus;
 
 import java.io.File;
@@ -131,17 +131,17 @@ public class GamesInventory implements Listener {
         }
     }
 
-    public static List<Game> getGamesWithSize(int size) {
-        return Main.getGameNames().stream().map(g -> Main.getGame(g))
+    public static List<LocalGame> getGamesWithSize(int size) {
+        return BedWars.getGameNames().stream().map(g -> BedWars.getGame(g))
                 .filter(g -> g.getAvailableTeams().stream().allMatch(t -> t.getMaxPlayers() == size))
                 .collect(Collectors.toList());
     }
 
-    public List<Game> getGamesWithMode(String mode) {
+    public List<LocalGame> getGamesWithMode(String mode) {
         InventorySet invSet = inventoryMap.get(mode);
         if (invSet == null)
             return List.of();
-        List<Game> ret = new ArrayList<>();
+        List<LocalGame> ret = new ArrayList<>();
         var subInventory = invSet.getMainSubInventory();
         for (var inventoryParent : subInventory.getContents()) {
             if (inventoryParent.getChildInventory() != null)
@@ -150,7 +150,7 @@ public class GamesInventory implements Listener {
                         String gameName = (inventoryParent2.getFirstPropertyByName("join").orElseThrow()
                                 .getPropertyData().node("gameName").getString());
                         if (gameName != null) {
-                            Game game = Main.getInstance().getGameByName(gameName);
+                            LocalGame game = BedWars.getGame(gameName);
                             if (game != null) {
                                 ret.add(game);
                             }
@@ -162,7 +162,7 @@ public class GamesInventory implements Listener {
                 String gameName = (inventoryParent.getFirstPropertyByName("join").orElseThrow()
                         .getPropertyData().node("gameName").getString());
                 if (gameName != null) {
-                    Game game = Main.getInstance().getGameByName(gameName);
+                    LocalGame game = BedWars.getGame(gameName);
                     if (game != null) {
                         ret.add(game);
                     }
@@ -207,13 +207,13 @@ public class GamesInventory implements Listener {
                                     }
 
                                     Random r = new Random();
-                                    games.sort(Comparator.comparing(c -> ((Game) c).getConnectedPlayers().size())
+                                    games.sort(Comparator.comparingInt(LocalGame::countConnectedPlayers)
                                             .reversed().thenComparing(c -> r.nextInt()));
 
                                     games.stream()
                                             .filter(game -> game.getStatus() == GameStatus.WAITING)
                                             .findAny()
-                                            .ifPresentOrElse(game -> game.joinToGame(player),
+                                            .ifPresentOrElse(game -> game.joinToGame(BedWars.player(player)),
                                                     () -> couldNotFindGameMessage.send(playerWrapper));
                                     break;
                                 case "rejoin":
@@ -226,7 +226,12 @@ public class GamesInventory implements Listener {
                                         couldNotFindGameMessage.send(playerWrapper);
                                         return;
                                     }
-                                    Main.getInstance().getGameByName(gameName).joinToGame(player);
+                                    var selected = BedWars.getGame(gameName);
+                                    if (selected == null) {
+                                        couldNotFindGameMessage.send(playerWrapper);
+                                        return;
+                                    }
+                                    selected.joinToGame(BedWars.player(player));
                                     break;
                                 default:
                                     break;

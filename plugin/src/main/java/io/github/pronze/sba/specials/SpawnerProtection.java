@@ -1,7 +1,8 @@
 package io.github.pronze.sba.specials;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import org.bukkit.Location;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.ServiceDependencies;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
@@ -28,11 +29,11 @@ public class SpawnerProtection {
     }
 
     
-    public boolean isProtected(Game g, Location l)
+    public boolean isProtected(LocalGame g, Location l)
     {
         return isProtectedSpawner(g,l) || isProtectedTeam(g,l) || isProtectedStore(g,l);
     }
-    public boolean isProtectedSpawner(Game g, Location l)
+    public boolean isProtectedSpawner(LocalGame g, Location l)
     {
         if (spawnerProtectionSize == 0)
             return false;
@@ -44,7 +45,7 @@ public class SpawnerProtection {
                     continue;
                 }
 
-                var spawnerBlock = spawner.getLocation().getBlock().getLocation();
+                var spawnerBlock = spawner.getLocation().as(Location.class).getBlock().getLocation();
                 double dx = Math.abs(spawnerBlock.getX() - l.getX());
                 double dy = Math.abs(spawnerBlock.getY() - l.getY());
                 double dz = Math.abs(spawnerBlock.getZ() - l.getZ());
@@ -56,14 +57,14 @@ public class SpawnerProtection {
         }
         return false;
     }
-    public boolean isProtectedTeam(Game g, Location l)
+    public boolean isProtectedTeam(LocalGame g, Location l)
     {
         if (teamProtectionSize == 0)
             return false;
         else {
             double criteria = teamProtectionSize / 2;
             for (var team : g.getAvailableTeams()) {
-                var spawnerBlock = team.getTeamSpawn().getBlock().getLocation();
+                var spawnerBlock = BedWars.spawn(team).getBlock().getLocation();
                 double dx = Math.abs(spawnerBlock.getX() - l.getX());
                 double dy = Math.abs(spawnerBlock.getY() - l.getY());
                 double dz = Math.abs(spawnerBlock.getZ() - l.getZ());
@@ -75,7 +76,7 @@ public class SpawnerProtection {
         }
         return false;
     }
-    public boolean isProtectedStore(Game g, Location l)
+    public boolean isProtectedStore(LocalGame g, Location l)
     {
         if(storeProtectionSize==0)
             return false;
@@ -84,7 +85,7 @@ public class SpawnerProtection {
             double criteria = storeProtectionSize / 2;
             for( var store : g.getGameStores())
             {
-                var spawnerBlock = store.getStoreLocation().getBlock().getLocation();
+                var spawnerBlock = store.getStoreLocation().as(Location.class).getBlock().getLocation();
                 double dx = Math.abs(spawnerBlock.getX() - l.getX());
                 double dy = Math.abs(spawnerBlock.getY() - l.getY());
                 double dz = Math.abs(spawnerBlock.getZ() - l.getZ());

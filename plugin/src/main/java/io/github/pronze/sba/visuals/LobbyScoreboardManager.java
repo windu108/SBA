@@ -1,23 +1,23 @@
 package io.github.pronze.sba.visuals;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.lib.lang.LanguageService;
-import io.github.pronze.sba.utils.DateUtils;
 import me.clip.placeholderapi.PlaceholderAPI;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scoreboard.Team.Option;
 import org.bukkit.scoreboard.Team.OptionStatus;
-import org.screamingsandals.bedwars.api.events.BedwarsPlayerJoinedEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsPlayerLeaveEvent;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.events.PlayerJoinedEvent;
+import org.screamingsandals.bedwars.api.events.PlayerLeaveEvent;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.GameStatus;
-import org.screamingsandals.bedwars.game.TeamColor;
+import io.github.pronze.sba.bedwars.TeamColor;
 import org.screamingsandals.lib.plugin.ServiceManager;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
@@ -25,7 +25,6 @@ import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.lib.pronzelib.scoreboards.Scoreboard;
 import io.github.pronze.lib.pronzelib.scoreboards.ScoreboardManager;
-import org.screamingsandals.lib.utils.reflect.Reflect;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -47,18 +46,19 @@ public class LobbyScoreboardManager implements Listener {
             return;
         }
         SBA.getInstance().registerListener(this);
+        PlayerJoinedEvent.handle(SBA.getPluginInstance(), this::onPlayerJoin);
+        PlayerLeaveEvent.handle(SBA.getPluginInstance(), this::onPlayerLeave);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onPlayerJoin(BedwarsPlayerJoinedEvent e) {
-        final var player = e.getPlayer();
-        if (e.getGame().getConnectedPlayers().contains(player))
+    public void onPlayerJoin(PlayerJoinedEvent e) {
+        final var player = e.getPlayer().as(Player.class);
+        if (BedWars.players(e.getGame()).contains(player))
             if (e.getGame().getStatus() == GameStatus.WAITING) {
                 Bukkit.getScheduler().runTaskLater(SBA.getPluginInstance(), () -> createBoard(player, e.getGame()), 3L);
             }
     }
 
-    private void createBoard(Player player, Game game) {
+    private void createBoard(Player player, LocalGame game) {
         if (!enabled)
             return;
         final var scoreboardOptional = ScoreboardManager.getInstance()
@@ -85,9 +85,8 @@ public class LobbyScoreboardManager implements Listener {
         scoreboardMap.put(player.getUniqueId(), scoreboard);
     }
 
-    @EventHandler
-    public void onPlayerLeave(BedwarsPlayerLeaveEvent e) {
-        remove(e.getPlayer());
+    public void onPlayerLeave(PlayerLeaveEvent e) {
+        remove(e.getPlayer().as(Player.class));
     }
 
     @EventHandler
@@ -105,14 +104,14 @@ public class LobbyScoreboardManager implements Listener {
         }
     }
 
-    private List<String> process(Player player, Game game, Scoreboard scoreboard) {
+    private List<String> process(Player player, LocalGame game, Scoreboard scoreboard) {
         final var lines = new ArrayList<String>();
         String state = LanguageService
                 .getInstance()
                 .get(MessageKeys.LOBBY_SCOREBOARD_STATE_WAITING)
                 .toString();
 
-        int needplayers = game.getMinPlayers() - game.getConnectedPlayers().size();
+        int needplayers = game.getMinPlayers() - game.countConnectedPlayers();
         needplayers = Math.max(needplayers, 0);
         String mode;
 
@@ -147,8 +146,7 @@ public class LobbyScoreboardManager implements Listener {
 
         if (game.countConnectedPlayers() >= game.getMinPlayers()
                 && game.getStatus() == GameStatus.WAITING) {
-            final var gameImpl = ((org.screamingsandals.bedwars.game.Game) game);
-            final var time = gameImpl.getFormattedTimeLeft();
+            final var time = BedWarsRuntime.timeLeft(game);
             if (!time.contains("0-1")) {
                 final var units = time.split(":");
                 var seconds = Integer.parseInt(units[1]) + 1 + Integer.parseInt(units[0]) * 60;
@@ -156,7 +154,7 @@ public class LobbyScoreboardManager implements Listener {
                         .getInstance()
                         .get(MessageKeys.LOBBY_SCOREBOARD_STATE)
                         .replace("%countdown%",
-                                seconds <= 60 ? String.valueOf(seconds) : gameImpl.getFormattedTimeLeft())
+                                seconds <= 60 ? String.valueOf(seconds) : BedWarsRuntime.timeLeft(game))
                         .toString();
             }
         }
@@ -173,7 +171,7 @@ public class LobbyScoreboardManager implements Listener {
             line = line
                     .replace("%state%", finalState)
                     .replace("%game%", game.getName())
-                    .replace("%players%", String.valueOf(game.getConnectedPlayers().size()))
+                    .replace("%players%", String.valueOf(game.countConnectedPlayers()))
                     .replace("%maxplayers%", String.valueOf(game.getMaxPlayers()))
                     .replace("%minplayers%", String.valueOf(game.getMinPlayers()))
                     .replace("%needplayers%", String.valueOf(finalNeedplayers))
@@ -184,7 +182,7 @@ public class LobbyScoreboardManager implements Listener {
         });
         final var holder = scoreboard.getHolder().of(player);
         if (holder != null) {
-            game.getRunningTeams().forEach(team -> {
+            game.getActiveTeams().forEach(team -> {
                 if (!holder.hasTeamEntry(team.getName())) {
                     holder.addTeam(team.getName(), TeamColor.fromApiColor(team.getColor()).chatColor);
                 }
@@ -201,12 +199,12 @@ public class LobbyScoreboardManager implements Listener {
                         .map(Bukkit::getPlayerExact)
                         .filter(Objects::nonNull)
                         .forEach(teamPlayer -> {
-                            if (!team.getConnectedPlayers().contains(teamPlayer)) {
+                            if (!BedWars.players(team).contains(teamPlayer)) {
                                 scoreboardTeam.removeEntry(teamPlayer.getName());
                             }
                         });
 
-                team.getConnectedPlayers()
+                BedWars.players(team)
                         .stream()
                         .map(Player::getName)
                         .filter(playerName -> !scoreboardTeam.hasEntry(playerName))

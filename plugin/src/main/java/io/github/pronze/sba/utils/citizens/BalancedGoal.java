@@ -1,17 +1,5 @@
 package io.github.pronze.sba.utils.citizens;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import org.bukkit.GameMode;
-import org.bukkit.Location;
-import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
-import org.bukkit.entity.Player;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.game.Game;
-
-import io.github.pronze.sba.utils.Logger;
 import io.github.pronze.sba.utils.citizens.FakeDeathTrait.AiGoal;
 
 public class BalancedGoal implements FakeDeathTrait.AiGoal {

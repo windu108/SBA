@@ -10,8 +10,8 @@ import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.api.RunningTeam;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.Team;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.ItemSpawnerType;
 
 @EqualsAndHashCode(callSuper=false)
@@ -22,14 +22,14 @@ public class SBATeamUpgradePurchaseEvent extends Event implements Cancellable {
     private final Player player;
     private final Item originalItem;
     private final String name;
-    private final RunningTeam team;
-    private final Game game;
+    private final Team team;
+    private final LocalGame game;
     private final ItemSpawnerType type;
     private String price = null;
     private boolean cancelled = false;
 
     public ItemStack getStackFromPrice(int price){
-        return type.getStack(price);
+        return type.getItem(price).as(ItemStack.class);
     }
 
     @Override

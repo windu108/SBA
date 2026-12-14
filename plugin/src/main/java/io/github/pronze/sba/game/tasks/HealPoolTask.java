@@ -1,9 +1,11 @@
 package io.github.pronze.sba.game.tasks;
 
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
+import org.screamingsandals.bedwars.api.Team;
 import io.github.pronze.sba.config.SBAConfig;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.screamingsandals.bedwars.Main;
 
 public class HealPoolTask extends BaseGameTask {
     private final double radius;
@@ -18,16 +20,16 @@ public class HealPoolTask extends BaseGameTask {
             return;
         }
 
-        arena.getGame().getRunningTeams()
+        arena.getGame().getActiveTeams()
                 .stream()
                 .filter(arena.getStorage()::arePoolEnabled)
-                .forEach(team -> team.getConnectedPlayers()
-                        .stream()
-                        .filter(player -> !Main.getPlayerGameProfile(player).isSpectator)
-                        .forEach(player -> {
-                            if (arena.getStorage().getTargetBlockLocation(team).orElseThrow().distanceSquared(player.getLocation()) <= radius) {
-                                player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 30, 1));
-                            }
-                        }));
+                .forEach(team -> heal(team, arena.getStorage().getTargetBlockLocation(team).orElse(null), radius));
+    }
+
+    static void heal(Team team, Location base, double radiusSquared) {
+        team.getPlayers().stream().filter(member -> !member.isSpectator())
+                .map(member -> member.as(Player.class))
+                .filter(player -> BaseDefense.inRange(base, player.getLocation(), radiusSquared))
+                .forEach(player -> player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 30, 1)));
     }
 }

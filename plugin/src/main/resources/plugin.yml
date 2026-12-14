@@ -1,0 +1,7 @@
+main: io.github.pronze.sba.SBA_BukkitImpl
+name: SBA
+version: '2.0'
+api-version: '1.13'
+load: POSTWORLD
+authors: [pronze, boiscljo]
+softdepend: [BedWars, ScreamingBedWars, PlaceholderAPI, ViaVersion, Citizens, Vulcan, PerWorldPlugins]

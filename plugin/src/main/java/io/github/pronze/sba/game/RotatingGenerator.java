@@ -1,20 +1,19 @@
 package io.github.pronze.sba.game;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
 import io.github.pronze.sba.utils.ShopUtil;
 import lombok.Getter;
 import lombok.Setter;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.lib.item.builder.ItemStackFactory;
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.spectator.Component;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.game.ItemSpawner;
+import org.screamingsandals.bedwars.api.game.ItemSpawner;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
@@ -33,7 +32,6 @@ import java.util.Objects;
 public class RotatingGenerator implements IRotatingGenerator {
     private Location location;
     private List<String> lines;
-    private int time;
     @Getter
     @Setter
     private int tierLevel = 1;
@@ -49,7 +47,6 @@ public class RotatingGenerator implements IRotatingGenerator {
         this.itemSpawner = itemSpawner;
         this.stack = stack;
         this.location = location;
-        this.time = itemSpawner.getItemSpawnerType().getInterval() + 1;
         this.lines = LanguageService
                 .getInstance()
                 .get(MessageKeys.ROTATING_GENERATOR_FORMAT)
@@ -82,14 +79,12 @@ public class RotatingGenerator implements IRotatingGenerator {
 
     @Override
     public void removeViewer(@NotNull Player player) {
-        hologram.removeViewer(Players.wrapPlayer(player));
+        if (hologram != null) hologram.removeViewer(Players.wrapPlayer(player));
     }
 
     protected void scheduleTasks() {
         // cancel tasks if pending
         SBAUtil.cancelTask(hologramTask);
-
-        var resetFullSpawner = Main.getConfigurator().config.getBoolean("reset-full-spawner-countdown-after-picking");
 
         hologramTask = new BukkitRunnable() {
             @Override
@@ -97,20 +92,8 @@ public class RotatingGenerator implements IRotatingGenerator {
                 hologram.show();
                 // Logger.trace("RotatingGenerator::hologramTask ({},{})", this,hologramTask);
 
-                boolean full;
-                if (itemSpawner.getMaxSpawnedResources() <= 0) {
-                    // Unlimited spawner
-                    full = false;
-                } else if (SBA.sbw_0_2_30) {
-                    // SBW changed the maxSpawnedResources logic and introduced getSpawnedItemsCount() method,
-                    // we should use it here to prevent hologram synchronization issues
-                    full = itemSpawner.getMaxSpawnedResources() <= itemSpawner.getSpawnedItemsCount();
-                } else {
-                    full = itemSpawner.getMaxSpawnedResources() <= itemSpawner.spawnedItems.size();
-                }
-                if (!full || !resetFullSpawner) {
-                    time--;
-                }
+                boolean full = BedWarsRuntime.isFull(itemSpawner);
+                int time = BedWarsRuntime.secondsRemaining(itemSpawner);
                 final var format = !full ? LanguageService
                         .getInstance()
                         .get(MessageKeys.ROTATING_GENERATOR_FORMAT)
@@ -122,7 +105,7 @@ public class RotatingGenerator implements IRotatingGenerator {
                                 .toStringList();
 
                 final var newLines = new ArrayList<String>();
-                final var matName = itemSpawner.getItemSpawnerType().getMaterial() == Material.EMERALD
+                final var matName = "emerald".equalsIgnoreCase(itemSpawner.getItemSpawnerType().configKey())
                         ? "§a" + LanguageService
                                 .getInstance()
                                 .get(MessageKeys.EMERALD)
@@ -141,15 +124,6 @@ public class RotatingGenerator implements IRotatingGenerator {
 
                 update(newLines);
 
-                if (time <= 0 || (full && resetFullSpawner)) {
-                    if (SBA.sbw_0_2_30) {
-                        // SBW now allows to dynamically change the spawner interval during the game by changing this property,
-                        // we should use it for holograms to prevent synchronization issues
-                        time = itemSpawner.currentCycle;
-                    } else {
-                        time = itemSpawner.getItemSpawnerType().getInterval();
-                    }
-                }
             }
         }.runTaskTimer(SBA.getPluginInstance(), 0L, 20L);
     }

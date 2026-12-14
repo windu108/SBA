@@ -1,12 +1,12 @@
 package io.github.pronze.sba.listener;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.service.AntiCheatIntegration;
 import io.github.pronze.sba.utils.Logger;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Explosive;
-import org.bukkit.entity.Fireball;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -14,19 +14,15 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.lib.impl.bukkit.utils.Version;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 public class ExplosionVelocityControlListener implements Listener {
@@ -115,7 +111,7 @@ public class ExplosionVelocityControlListener implements Listener {
                         if (entity instanceof Player) {
                             final var player = (Player) entity;
                             if (player.getGameMode() == GameMode.SPECTATOR ||
-                             !Main.isPlayerInGame(player)) {
+                             !BedWars.isPlayerInGame(player)) {
                              return;
                             }
                             // vector.add(new Vector(player.getEyeLocation().getDirection().getX(), 0,
@@ -127,7 +123,7 @@ public class ExplosionVelocityControlListener implements Listener {
                             return;
                         }
 
-                        if (Main.getInstance().isEntityInGame(entity)) {
+                        if (org.screamingsandals.bedwars.api.BedwarsAPI.getInstance().getEntitiesManager().isEntityInGame(org.screamingsandals.bedwars.api.types.server.EntityHolder.of(entity))) {
                             entity.setVelocity(vector);
                         }
                     });

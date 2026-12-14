@@ -1,19 +1,21 @@
 package io.github.pronze.sba.inventories;
 
+import org.screamingsandals.bedwars.api.events.OpenShopEvent;
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.QuickBuyConfig;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.game.IStoreInventory;
+import io.github.pronze.sba.game.StoreType;
 import io.github.pronze.sba.lib.lang.LanguageService;
 import io.github.pronze.sba.utils.Logger;
 import io.github.pronze.sba.utils.ShopUtil;
 import io.github.pronze.sba.wrapper.SBAPlayerWrapper;
 import lombok.RequiredArgsConstructor;
-import lombok.SneakyThrows;
 import net.md_5.bungee.api.ChatColor;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
@@ -21,12 +23,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.events.BedwarsApplyPropertyToBoughtItem;
-import org.screamingsandals.bedwars.api.events.BedwarsApplyPropertyToDisplayedItem;
 import org.screamingsandals.bedwars.api.game.ItemSpawnerType;
-import org.screamingsandals.bedwars.game.GameStore;
-import org.screamingsandals.bedwars.utils.Sounds;
+import org.screamingsandals.bedwars.api.game.GameStore;
+import io.github.pronze.sba.bedwars.Sounds;
 import org.screamingsandals.lib.item.builder.ItemStackFactory;
 import org.screamingsandals.lib.utils.ConfigurateUtils;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
@@ -40,10 +39,11 @@ import org.screamingsandals.simpleinventories.inventory.InventorySet;
 import org.screamingsandals.simpleinventories.inventory.PlayerItemInfo;
 import org.screamingsandals.simpleinventories.inventory.Price;
 import org.screamingsandals.simpleinventories.inventory.SubInventory;
+import org.screamingsandals.simpleinventories.loaders.ConfigurateLoader;
+import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 import java.io.File;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -66,92 +66,95 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                     });
 
         SBA.getInstance().registerListener(this);
-        loadNewShop("default", null, true);
+        OpenShopEvent.handle(SBA.getPluginInstance(), this::onBedWarsOpenShop);
+        reloadShopCache();
     }
+
+    protected abstract void onBedWarsOpenShop(OpenShopEvent event);
 
     public Optional<InventorySet> getInventory(String key) {
         return Optional.ofNullable(shopMap.get(key));
     }
 
     public InventorySet iterate(@NotNull GameStore store) {
+        return getOrLoad(ShopUtil.resolveShopFile(SBAConfig.getInstance().shopFolder, store));
+    }
+
+    private InventorySet getOrLoad(File file) {
+        var key = file.getName().equals("shop.yml") ? "default" : file.getAbsolutePath();
         try {
-            var parent = true;
-            parent = store.getUseParent();
-            String fileName = store.getShopFile();
-
-            if (fileName != null) {
-                var file = ShopUtil.normalizeShopFile(fileName);
-                var name = (parent ? "+" : "-") + file.getAbsolutePath();
-                if (!shopMap.containsKey(name)) {
-                    loadNewShop(name, file, parent);
-                }
-                return shopMap.get(name);
-            } else {
-
-            }
-        } catch (Throwable ignored) {
-            Logger.error("[SBA] Your shop is invalid! Check it out or contact us on Discord. {}", ignored);
+            if (!shopMap.containsKey(key)) loadNewShop(key, file, true);
+            return shopMap.get(key);
+        } catch (RuntimeException ex) {
+            Logger.error("Could not load SBA shop {}: {}", file, ex);
+            return null;
         }
-        return null;
     }
 
     @Override
     public void openForPlayer(@NotNull SBAPlayerWrapper player, @NotNull GameStore store) {
-        try {
-            var parent = true;
-            parent = store.getUseParent();
-            String fileName = store.getShopFile();
-
-            if (fileName != null) {
-                var file = ShopUtil.normalizeShopFile(fileName);
-                var name = (parent ? "+" : "-") + file.getAbsolutePath();
-                if (!shopMap.containsKey(name)) {
-                    loadNewShop(name, file, parent);
-                }
-                player.openInventory(shopMap.get(name));
-            } else {
-                player.openInventory(shopMap.get("default"));
-            }
-        } catch (Throwable ignored) {
-            Logger.error("[SBA] Your shop is invalid! Check it out or contact us on Discord. {}", ignored);
-            player.sendMessage("[SBA] Your shop is invalid! Check it out or contact us on Discord.");
+        var shop = iterate(store);
+        if (shop == null) {
+            player.sendMessage("[SBA] Could not load this shop. Check the server log.");
+            return;
         }
+        player.openInventory(shop);
     }
 
     @Override
     public void loadNewShop(@NotNull String name, @Nullable File file, boolean useParent) {
-        final var inventorySet = getInventorySetBuilder()
+        var shop = file == null ? ShopUtil.normalizeShopFile("shop.yml") : file.getAbsoluteFile();
+        var source = shop.toString();
+        InventorySet inventory;
+        try {
+            inventory = newShop();
+            var main = inventory.getMainSubInventory();
+            main.getWaitingQueue().add(Include.of(shop));
+            main.process();
+            requireItems(main);
+        } catch (RuntimeException ex) {
+            if (!useParent) throw ex;
+            var resource = "/shops/" + ShopUtil.defaultShopFile(StoreType.of(shop.getName()));
+            source = "bundled " + resource;
+            Logger.warn("Could not load {}. Using {}. {}", shop, source, ex.getMessage());
+            inventory = loadBundledShop(resource);
+        }
+        shopMap.put(name, inventory);
+        Logger.info("Loaded SBA shop {} ({} entries)", source, inventory.getMainSubInventory().getContents().size());
+    }
+
+    private InventorySet loadBundledShop(String resource) {
+        var inventory = newShop();
+        var main = inventory.getMainSubInventory();
+        try {
+            var url = Objects.requireNonNull(SBA.class.getResource(resource), resource);
+            var root = YamlConfigurationLoader.builder().url(url).build().load();
+            ConfigurateLoader.loadConfigurationNodeInto(main, root.node("data"));
+            main.process();
+            requireItems(main);
+            return inventory;
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot read bundled shop " + resource, e);
+        }
+    }
+
+    private static void requireItems(SubInventory main) {
+        // Include can succeed with zero entries when its file or data section is missing.
+        if (main.getContents().stream().noneMatch(item -> item.isWritten() && item.isVisible()
+                && item.getItem() != null && !item.getItem().getMaterial().isAir())) {
+            throw new IllegalStateException("No displayable items in the shop's data section");
+        }
+    }
+
+    private InventorySet newShop() {
+        return getInventorySetBuilder()
                 .genericShop(true)
                 .genericShopPriceTypeRequired(true)
                 .animationsEnabled(true)
-                .call(categoryBuilder -> {
-                    var pathStr = SBA.getBedwarsPlugin().getDataFolder().getAbsolutePath();
-                    pathStr = pathStr + "/" + (file != null ? file.getName() : "shop.yml");
-                    categoryBuilder.include(Include.of(Paths.get(pathStr)));
-                })
                 .preClick(this::onPreAction)
                 .buy(this::onShopTransaction)
                 .render(this::onGeneratingItem)
                 .getInventorySet();
-
-        try {
-            inventorySet.getMainSubInventory().process();
-        } catch (Exception ex) {
-            Bukkit.getLogger().warning("Wrong shop.yml configuration!");
-            Bukkit.getLogger().warning("Check validity of your YAML!");
-            ex.printStackTrace();
-            // loadDefault(inventorySet);
-        }
-
-        shopMap.put(name, inventorySet);
-    }
-
-    @SneakyThrows
-    private void loadDefault(InventorySet inventorySet) {
-        inventorySet.getMainSubInventory().dropContents();
-        inventorySet.getMainSubInventory().getWaitingQueue().add(Include.of(
-                Path.of(Objects.requireNonNull(SBA.class.getResource("/shops/" + shopPaths.split(",")[0])).toURI())));
-        inventorySet.getMainSubInventory().process();
     }
 
     private void onShopTransaction(OnTradeEvent event) {
@@ -167,11 +170,12 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
         }
 
         var player = event.getPlayer().as(Player.class);
-        if (!Main.isPlayerInGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             event.setCancelled(true);
+            return;
         }
 
-        if (Main.getPlayerGameProfile(player).isSpectator) {
+        if (BedWars.player(player).isSpectator()) {
             event.setCancelled(true);
         }
     }
@@ -180,7 +184,13 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
 
     public void handlePrePurchase(OnTradeEvent event) {
         var player = event.getPlayer().as(Player.class);
-        var game = Main.getInstance().getGameOfPlayer(player);
+        var game = BedWars.gameOf(player);
+        if (game == null) return;
+        var storage = SBA.getInstance().getGameStorage(game).orElse(null);
+        if (storage == null) return;
+        var profile = BedWars.player(player);
+        var team = game.getTeamOfPlayer(profile);
+        if (team == null || profile.isSpectator()) return;
 
         var clickType = event.getClickType();
         var itemInfo = event.getItem();
@@ -230,11 +240,25 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             price = quickBuyPrice;
         }
 
-        ItemSpawnerType type = Main.getSpawnerType(price.getCurrency().toLowerCase());
+        ItemSpawnerType type = BedWars.getSpawnerType(game, price.getCurrency());
+        if (type == null) {
+            Logger.warn("Unknown BedWars currency {}", price.getCurrency());
+            return;
+        }
 
         var amount = newItem.getAmount();
         var priceAmount = price.getAmount();
         int inInventory = 0;
+        var upgrade = TeamUpgrade.offer(itemInfo.getProperties(), storage, team, priceAmount);
+        if (upgrade != null) {
+            if (!upgrade.available()) {
+                if (!SBAConfig.getInstance().node("shop", "removePurchaseMessages").getBoolean()) {
+                    LanguageService.getInstance().get(MessageKeys.GREATEST_ENCHANTMENT).send(event.getPlayer());
+                }
+                return;
+            }
+            priceAmount = upgrade.price();
+        }
 
         var currencyChanger = itemInfo.getFirstPropertyByName("currencyChanger");
         if (currencyChanger.isPresent()) {
@@ -253,17 +277,18 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                 } catch (NumberFormatException ignored) {
                 }
             }
-            ItemSpawnerType changeItemType = Main.getSpawnerType(changeItemToName);
+            ItemSpawnerType changeItemType = BedWars.getSpawnerType(game, changeItemToName);
             if (changeItemType == null) {
                 return;
             }
 
-            newItem = changeItemType.getStack(amount);
+            newItem = changeItemType.getItem(amount).as(ItemStack.class);
         }
 
         var originalMaxStackSize = newItem.getType().getMaxStackSize();
         if (!event.isHasAnyExecutions()
                 && clickType.isShiftClick()
+                && itemInfo.getProperties().stream().noneMatch(TeamUpgrade::handles)
                 && originalMaxStackSize > 1
                 && !itemInfo.getFirstPropertyByName("disableShiftBuying")
                         .map(v -> v.getPropertyData().getBoolean(false)).orElse(false)) {
@@ -272,11 +297,11 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             int finalStackSize;
 
             for (ItemStack itemStack : player.getInventory().getContents()) {
-                if (itemStack != null && itemStack.isSimilar(type.getStack())) {
+                if (itemStack != null && itemStack.isSimilar(type.getItem().as(ItemStack.class))) {
                     inInventory = inInventory + itemStack.getAmount();
                 }
             }
-            if (Main.getInstance().getConfig().getBoolean("sell-max-64-per-click-in-shop")) {
+            if (SBA.bedWarsConfig().getBoolean("sell-max-64-per-click-in-shop")) {
                 maxStackSize = Math.min(inInventory / priceOfOne, originalMaxStackSize);
             } else {
                 maxStackSize = inInventory / priceOfOne;
@@ -291,7 +316,7 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             }
         }
 
-        var materialItem = Objects.requireNonNull(ItemStackFactory.build(type.getStack(priceAmount)));
+        var materialItem = Objects.requireNonNull(ItemStackFactory.build(type.getItem(priceAmount).as(ItemStack.class)));
 
         // purchase failed, player does not have enough resources to purchase
         if (!event.hasPlayerInInventory(materialItem)) {
@@ -299,7 +324,7 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                 LanguageService
                         .getInstance()
                         .get(MessageKeys.CANNOT_BUY)
-                        .replace("%material%", type.getItemName())
+                        .replace("%material%", type.getName())
                         .send(event.getPlayer());
             }
             return;
@@ -315,7 +340,7 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             shouldBuyStack = false;
         } else {
             for (var property : itemInfo.getProperties()) {
-                if (property.hasName()) {
+                if (property.hasName() && !TeamUpgrade.handles(property)) {
                     var converted = ConfigurateUtils.raw(property.getPropertyData());
                     if (!(converted instanceof Map)) {
                         converted = ShopUtil.nullValuesAllowingMap("value", converted);
@@ -326,23 +351,15 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                     // temporary fix
                     propertyData.putIfAbsent("name", property.getPropertyName());
 
-                    var applyEvent = new BedwarsApplyPropertyToBoughtItem(game, player, newItem, propertyData);
-                    Logger.trace("Calling event: {} for property: {}", applyEvent.getClass().getSimpleName(),
-                            property.getPropertyName());
-                    SBA.getPluginInstance().getServer().getPluginManager().callEvent(applyEvent);
-                    newItem = applyEvent.getStack();
+                    newItem = BedWarsRuntime.applyProperty(game, player, newItem,
+                            property.getPropertyName(), propertyData, true);
                 }
             }
 
             AtomicReference<ItemStack> newItemRef = new AtomicReference<ItemStack>(newItem);
-            AtomicReference<org.screamingsandals.lib.item.ItemStack> newMaterialItemRef = new AtomicReference<>(
-                    materialItem);
-            final var result = handlePurchase(player, newItemRef, newMaterialItemRef, itemInfo, type, messageOnFail);
-
-            attemptLoreRemoval(newItem);
+            final var result = handlePurchase(player, newItemRef, itemInfo, upgrade, messageOnFail);
 
             newItem = newItemRef.get();
-            materialItem = newMaterialItemRef.get();
             shouldSellStack = result.getKey();
             shouldBuyStack = result.getValue();
         }
@@ -354,13 +371,15 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                     LanguageService
                             .getInstance()
                             .get(messageOnFail.get())
-                            .replace("%material%", type.getItemName())
+                            .replace("%thing%", ShopUtil.getNameOrCustomNameOfItem(event.getStack()))
+                            .replace("%material%", type.getName())
                             .send(event.getPlayer());
             }
             return;
         }
 
         if (shouldBuyStack) {
+            attemptLoreRemoval(newItem);
             buyStack(newItem, player);
         }
 
@@ -374,13 +393,13 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                         .replace("%item%",
                                 ShopUtil.getNameOrCustomNameOfItem(
                                         Objects.requireNonNull(ItemStackFactory.build(newItem))))
-                        .replace("%material%", type.getItemName())
+                        .replace("%material%", type.getName())
                         .send(event.getPlayer());
             }
             Sounds.playSound(player, player.getLocation(),
-                    Main.getConfigurator().config.getString("sounds.item_buy.sound"), Sounds.ENTITY_ITEM_PICKUP,
-                    (float) Main.getConfigurator().config.getDouble("sounds.item_buy.volume"),
-                    (float) Main.getConfigurator().config.getDouble("sounds.item_buy.pitch"));
+                    SBA.bedWarsConfig().getString("sounds.item_buy.sound"), org.bukkit.Sound.ENTITY_ITEM_PICKUP,
+                    (float) SBA.bedWarsConfig().getDouble("sounds.item_buy.volume"),
+                    (float) SBA.bedWarsConfig().getDouble("sounds.item_buy.pitch"));
         }
     }
 
@@ -495,7 +514,7 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             }
             var item = itemInfo.getStack();
             var player = event.getPlayer().as(Player.class);
-            var game = Main.getInstance().getGameOfPlayer(player);
+            var game = BedWars.gameOf(player);
 
             if (itemInfo.getStack().getMaterial().is(Material.POTION)) {
                 var itemB = item.as(ItemStack.class);
@@ -505,7 +524,7 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             if (!prices.isEmpty()) {
                 var priceObject = prices.get(0);
                 var price = priceObject.getAmount();
-                var type = Main.getSpawnerType(priceObject.getCurrency().toLowerCase());
+                var type = BedWars.getSpawnerType(game, priceObject.getCurrency());
                 if (type == null) {
                     return;
                 }
@@ -514,7 +533,7 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             event.setStack(item);
 
             itemInfo.getProperties().forEach(property -> {
-                if (property.hasName()) {
+                if (property.hasName() && !TeamUpgrade.handles(property)) {
                     var converted = ConfigurateUtils.raw(property.getPropertyData());
                     if (!(converted instanceof Map)) {
                         converted = ShopUtil.nullValuesAllowingMap("value", converted);
@@ -526,12 +545,9 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                     // temporary fix
                     propertyData.putIfAbsent("name", property.getPropertyName());
 
-                    var applyEvent = new BedwarsApplyPropertyToDisplayedItem(game,
-                            player, event.getStack().as(ItemStack.class), propertyData);
-                    Bukkit.getServer().getPluginManager().callEvent(applyEvent);
-
-                    event.setStack(Objects.requireNonNullElse(ItemStackFactory.build(applyEvent.getStack()),
-                            event.getStack()));
+                    var displayed = BedWarsRuntime.applyProperty(game, player, event.getStack().as(ItemStack.class),
+                            property.getPropertyName(), propertyData, false);
+                    event.setStack(Objects.requireNonNullElse(ItemStackFactory.build(displayed), event.getStack()));
                 }
             });
 
@@ -546,14 +562,14 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
     public abstract void onPreGenerateItem(ItemRenderEvent event);
 
     public abstract Map.Entry<Boolean, Boolean> handlePurchase(Player player, AtomicReference<ItemStack> newItem,
-            AtomicReference<org.screamingsandals.lib.item.ItemStack> materialItem, PlayerItemInfo itemInfo,
-            ItemSpawnerType type, AtomicReference<String[]> messageOnFail);
+            PlayerItemInfo itemInfo, TeamUpgrade upgrade, AtomicReference<String[]> messageOnFail);
 
     @NotNull
     public abstract InventorySetBuilder getInventorySetBuilder();
 
     public void reloadShopCache() {
         shopMap.clear();
-        loadNewShop("default", null, true);
+        getOrLoad(ShopUtil.normalizeShopFile("shop.yml"));
+        getOrLoad(ShopUtil.normalizeShopFile("upgradeShop.yml"));
     }
 }

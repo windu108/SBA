@@ -1,10 +1,9 @@
 package io.github.pronze.sba.service;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
-import io.github.pronze.sba.game.IArena;
 import me.clip.placeholderapi.PlaceholderAPI;
-import io.github.pronze.sba.game.ArenaManager;
 
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.spectator.Color;
@@ -12,13 +11,11 @@ import org.screamingsandals.lib.spectator.Component;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.screamingsandals.bedwars.api.events.BedwarsGameEndingEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsGameStartedEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsPlayerLeaveEvent;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.events.GameEndingEvent;
+import org.screamingsandals.bedwars.api.events.GameStartedEvent;
+import org.screamingsandals.bedwars.api.events.PlayerLeaveEvent;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.lib.healthindicator.HealthIndicator2;
 import org.screamingsandals.lib.healthindicator.HealthIndicatorImpl2;
 import org.screamingsandals.lib.healthindicator.HealthIndicatorManager2;
@@ -37,7 +34,7 @@ import java.util.Map;
         HealthIndicatorManager2.class
 })
 public class HealthIndicatorService implements Listener {
-    private final Map<IArena, HealthIndicator2> healthIndicatorMap = new HashMap<>();
+    private final Map<LocalGame, HealthIndicator2> healthIndicatorMap = new HashMap<>();
 
     private boolean tabEnabled;
 
@@ -68,6 +65,9 @@ public class HealthIndicatorService implements Listener {
 
         HealthIndicatorImpl2.setNameProvider(this::placeholderProvider);
         SBA.getInstance().registerListener(this);
+        GameStartedEvent.handle(SBA.getPluginInstance(), this::onGameStart);
+        PlayerLeaveEvent.handle(SBA.getPluginInstance(), this::onPlayerLeave);
+        GameEndingEvent.handle(SBA.getPluginInstance(), this::onBedwarsGameEndingEvent);
     }
 
     private String placeholderProvider(org.screamingsandals.lib.player.Player p) {
@@ -92,46 +92,40 @@ public class HealthIndicatorService implements Listener {
         healthIndicatorMap.clear();
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onGameStart(BedwarsGameStartedEvent event) {
-        final Game game = event.getGame();
+    public void onGameStart(GameStartedEvent event) {
+        final LocalGame game = event.getGame();
         final var healthIndicator = HealthIndicator2.of()
                 .symbol(Component.text("\u2665", Color.RED))
                 .showHealthInTabList(tabEnabled)
                 .show()
                 .startUpdateTask(2, TaskerTime.TICKS);
 
-        game.getConnectedPlayers()
+        BedWars.players(game)
                 .stream()
                 .map(Players::wrapPlayer)
                 .forEach(healthIndicator::addViewer);
 
-        game.getConnectedPlayers()
+        BedWars.players(game)
                 .stream()
                 .map(Players::wrapPlayer)
                 .forEach(healthIndicator::addTrackedPlayer);
 
-        healthIndicatorMap.put(ArenaManager.getInstance().get(game.getName()).orElseThrow(), healthIndicator);
+        healthIndicatorMap.put(game, healthIndicator);
     }
 
-    @EventHandler
-    public void onPlayerLeave(BedwarsPlayerLeaveEvent event) {
-        final var playerWrapper = Players.wrapPlayer(event.getPlayer());
-        final var healthIndicator = healthIndicatorMap
-                .get(ArenaManager.getInstance().get(event.getGame().getName()).orElse(null));
+    public void onPlayerLeave(PlayerLeaveEvent event) {
+        final var playerWrapper = Players.wrapPlayer(event.getPlayer().as(Player.class));
+        final var healthIndicator = healthIndicatorMap.get(event.getGame());
         if (healthIndicator != null) {
             healthIndicator.removeViewer(playerWrapper);
             healthIndicator.removeTrackedPlayer(playerWrapper);
         }
     }
 
-    @EventHandler
-    public void onBedwarsGameEndingEvent(BedwarsGameEndingEvent event) {
-        final var arena = ArenaManager.getInstance().get(event.getGame().getName()).orElseThrow();
-        final var healthIndicator = healthIndicatorMap.get(arena);
+    public void onBedwarsGameEndingEvent(GameEndingEvent event) {
+        final var healthIndicator = healthIndicatorMap.remove(event.getGame());
         if (healthIndicator != null) {
             healthIndicator.destroy();
-            healthIndicatorMap.remove(arena);
         }
     }
 

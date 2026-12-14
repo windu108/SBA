@@ -1,11 +1,10 @@
 package io.github.pronze.sba.listener;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import lombok.SneakyThrows;
-import org.bukkit.ChatColor;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -14,12 +13,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.plugin.Plugin;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.APIUtils;
-import org.screamingsandals.bedwars.api.BedwarsAPI;
-import org.screamingsandals.bedwars.api.events.BedwarsResourceSpawnEvent;
-import org.screamingsandals.bedwars.utils.Sounds;
+import io.github.pronze.sba.bedwars.ItemTags;
+import org.screamingsandals.bedwars.api.events.ResourceSpawnEvent;
+import io.github.pronze.sba.bedwars.Sounds;
 import org.screamingsandals.lib.impl.bukkit.utils.Version;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
@@ -47,70 +43,47 @@ public class GeneratorSplitterListener implements Listener {
                 .map(matName -> Material.valueOf(matName.toUpperCase().trim()))
                 .collect(Collectors.toList());
         SBA.getInstance().registerListener(this);
+        ResourceSpawnEvent.handle(SBA.getPluginInstance(), this::onResourceSpawn);
     }
 
-    @EventHandler
-    public void onResourceSpawn(BedwarsResourceSpawnEvent event) {
-        final var resource = event.getResource();
+    public void onResourceSpawn(ResourceSpawnEvent event) {
+        final var resource = event.getResource().as(ItemStack.class);
         if (allowedMaterials.contains(resource.getType())) {
-            APIUtils.hashIntoInvisibleString(resource, SPLITTER_HASH);
+            ItemTags.set(resource, SPLITTER_HASH);
+            event.setResource(org.screamingsandals.bedwars.api.types.server.ItemStackHolder.of(resource));
         }
     }
 
     public static void onPickup(Player player, Item item) {
-        if (Main.isPlayerInGame(player)) {
-            final var game = Main.getInstance().getGameOfPlayer(player);
-            final var playerTeam = game.getTeamOfPlayer(player);
+        if (BedWars.isPlayerInGame(player)) {
+            final var game = BedWars.gameOf(player);
+            final var playerTeam = game.getTeamOfPlayer(BedWars.player(player));
 
-            if (!APIUtils.unhashFromInvisibleString(item.getItemStack(), SPLITTER_HASH)) {
+            if (playerTeam == null || !ItemTags.has(item.getItemStack(), SPLITTER_HASH)) {
                 //Logger.trace("GSL: Not spawned item!");
                 return;
             }
 
-            removeHash(item.getItemStack(), SPLITTER_HASH);
+            var picked = item.getItemStack();
+            ItemTags.clear(picked);
+            item.setItemStack(picked);
             //Logger.trace("GSL: Hit spawned item!");
             player.getWorld().getNearbyEntities(player.getLocation(), 3, 3, 3)
                     .stream()
                     .filter(entity -> !entity.equals(player))
                     .filter(entity -> entity instanceof Player)
                     .map(entity -> (Player) entity)
-                    .filter(Main::isPlayerInGame)
+                    .filter(nearby -> BedWars.gameOf(nearby) == game)
                     .forEach(nearbyPlayer -> {
-                        final var nearbyPlayerTeam = game.getTeamOfPlayer(nearbyPlayer);
+                        final var nearbyPlayerTeam = game.getTeamOfPlayer(BedWars.player(nearbyPlayer));
                         if (nearbyPlayerTeam == playerTeam) {
                             nearbyPlayer.getInventory().addItem(item.getItemStack().clone());
                             Sounds.playSound(nearbyPlayer, nearbyPlayer.getLocation(),
                                     "ENTITY_ITEM_PICKUP",
-                                    Sounds.ENTITY_ITEM_PICKUP, 1, 1);
+                                    org.bukkit.Sound.ENTITY_ITEM_PICKUP, 1, 1);
                         }
                     });
         }
-    }
-
-    public static void removeHash(ItemStack stack, String hash) {
-        final var meta = stack.getItemMeta();
-        try {
-            final var key = new NamespacedKey((Plugin) BedwarsAPI.getInstance(), APIUtils.BEDWARS_NAMESPACED_KEY);
-            var container = meta.getPersistentDataContainer();
-            container.remove(key);
-        } catch (Throwable ignored) {
-            // Use the Lore API instead
-            List<String> lore = meta.hasLore() ? meta.getLore() : new ArrayList<>();
-            if (lore == null) {
-                lore = new ArrayList<>();
-            }
-            lore.removeIf(convertToInvisibleString(hash)::equals);
-            meta.setLore(lore);
-        }
-        stack.setItemMeta(meta);
-    }
-
-    private static String convertToInvisibleString(String s) {
-        StringBuilder hidden = new StringBuilder();
-        for (char c : s.toCharArray()) {
-            hidden.append(ChatColor.COLOR_CHAR + "").append(c);
-        }
-        return hidden.toString();
     }
 
     private static class GeneratorSplitterListener112 implements Listener {

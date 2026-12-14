@@ -3,7 +3,7 @@ package io.github.pronze.sba.manager;
 import io.github.pronze.sba.game.IGameStorage;
 import io.github.pronze.sba.game.IArena;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 import java.util.Optional;
 
@@ -14,13 +14,13 @@ public interface IArenaManager {
      * @param game the game instance to register
      * @return the created Arena instance.
      */
-    IArena createArena(Game game);
+    IArena createArena(LocalGame game);
 
     /**
      * Removes an Arena from the Manager.
      * @param game the game instance to unregister
      */
-    void removeArena(@NotNull Game game);
+    void removeArena(@NotNull LocalGame game);
 
     /**
      * Gets an optional of arena by querying the specified arena name.

@@ -1,5 +1,6 @@
 package io.github.pronze.sba.visuals;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.lib.lang.LanguageService;
 import me.clip.placeholderapi.PlaceholderAPI;
@@ -16,9 +17,8 @@ import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.events.BedwarsPlayerJoinedEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsPlayerLeaveEvent;
+import org.screamingsandals.bedwars.api.events.PlayerJoinedEvent;
+import org.screamingsandals.bedwars.api.events.PlayerLeaveEvent;
 import org.screamingsandals.lib.plugin.ServiceManager;
 import org.screamingsandals.lib.tasker.DefaultThreads;
 import org.screamingsandals.lib.tasker.Tasker;
@@ -48,6 +48,8 @@ public class MainLobbyVisualsManager implements Listener {
     public void registerListener() {
         if(SBA.isBroken())return;
         SBA.getInstance().registerListener(this);
+        PlayerJoinedEvent.handle(SBA.getPluginInstance(), this::onBedWarsPlayerJoin);
+        PlayerLeaveEvent.handle(SBA.getPluginInstance(), this::onBedWarsPlayerLeaveEvent);
 
         load();
     }
@@ -97,7 +99,7 @@ public class MainLobbyVisualsManager implements Listener {
 
         if (SBAConfig.getInstance().node("main-lobby", "enabled").getBoolean(false)
                 && MainLobbyVisualsManager.isInWorld(e.getPlayer().getLocation())) {
-            if (Main.isPlayerInGame(player))
+            if (BedWars.isPlayerInGame(player))
                 return;
             var chatFormat = LanguageService
                     .getInstance()
@@ -117,7 +119,7 @@ public class MainLobbyVisualsManager implements Listener {
                 final var msgToSend = format;
                 Bukkit.getServer().getOnlinePlayers().forEach(p -> {
                     if (MainLobbyVisualsManager.isInWorld(p.getLocation())
-                            && Main.getInstance().getGameOfPlayer(p) == null)
+                            && BedWars.gameOf(p) == null)
                         p.sendMessage(msgToSend);
                 });
 
@@ -147,7 +149,7 @@ public class MainLobbyVisualsManager implements Listener {
                 .runTaskLater(SBA.getPluginInstance(), () -> {
                     if (hasMainLobbyObjective(player))
                         return;
-                    if (isInWorld(player.getLocation()) && !Main.isPlayerInGame(player) && player.isOnline()) {
+                    if (isInWorld(player.getLocation()) && !BedWars.isPlayerInGame(player) && player.isOnline()) {
                         create(player);
                     }
                 }, 20L);
@@ -216,20 +218,18 @@ public class MainLobbyVisualsManager implements Listener {
                 .placeholderHook(hook -> {
                     final var bar = playerData.getCompletedBoxes();
                     final var progress = playerData.getProgress();
-                    final var playerStatistic = Main
-                            .getPlayerStatisticsManager()
-                            .getStatistic(player);
+                    final var playerStatistic = BedWars.statistics(player);
 
                     return hook
                             .getLine()
-                            .replace("%kills%", String.valueOf(playerStatistic.getKills()))
-                            .replace("%beddestroys%", String.valueOf(playerStatistic.getDestroyedBeds()))
-                            .replace("%deaths%", String.valueOf(playerStatistic.getDeaths()))
+                            .replace("%kills%", String.valueOf(playerStatistic == null ? 0 : playerStatistic.getKills()))
+                            .replace("%beddestroys%", String.valueOf(playerStatistic == null ? 0 : playerStatistic.getDestroyedBeds()))
+                            .replace("%deaths%", String.valueOf(playerStatistic == null ? 0 : playerStatistic.getDeaths()))
                             .replace("%level%", "§7" + playerData.getLevel() + "✫")
                             .replace("%progress%", progress)
                             .replace("%bar%", bar)
-                            .replace("%wins%", String.valueOf(playerStatistic.getWins()))
-                            .replace("%kdr%", String.valueOf(playerStatistic.getKD()));
+                            .replace("%wins%", String.valueOf(playerStatistic == null ? 0 : playerStatistic.getWins()))
+                            .replace("%kdr%", String.valueOf(playerStatistic == null ? 0 : playerStatistic.getKD()));
                 }).build();
 
         scoreboardMap.put(player, scoreboard);
@@ -251,15 +251,13 @@ public class MainLobbyVisualsManager implements Listener {
         }
     }
 
-    @EventHandler
-    public void onBedWarsPlayerJoin(BedwarsPlayerJoinedEvent e) {
-        final var player = e.getPlayer();
+    public void onBedWarsPlayerJoin(PlayerJoinedEvent e) {
+        final var player = e.getPlayer().as(Player.class);
         remove(player);
     }
 
-    @EventHandler
-    public void onBedWarsPlayerLeaveEvent(BedwarsPlayerLeaveEvent e) {
-        final var player = e.getPlayer();
+    public void onBedWarsPlayerLeaveEvent(PlayerLeaveEvent e) {
+        final var player = e.getPlayer().as(Player.class);
         if (!enabled)
             return;
         // the Slib 2.0.2-SNAPSHOT version of the following code did not have the .start() call, therefore was never functional. Is it needed?

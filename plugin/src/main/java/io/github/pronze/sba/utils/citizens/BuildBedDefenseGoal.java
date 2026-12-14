@@ -1,13 +1,13 @@
 package io.github.pronze.sba.utils.citizens;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 import io.github.pronze.sba.utils.Logger;
 import io.github.pronze.sba.utils.citizens.FakeDeathTrait.AiGoal;
@@ -66,11 +66,11 @@ public class BuildBedDefenseGoal implements FakeDeathTrait.AiGoal {
             return false;
         if (bedBlock == null) {
             Player aiPlayer = (Player) this.fakeDeathTrait.getNPC().getEntity();
-            Game g = Main.getInstance().getGameOfPlayer(aiPlayer);
+            LocalGame g = BedWars.gameOf(aiPlayer);
             if (g != null) {
-                var team = g.getTeamOfPlayer(aiPlayer);
+                var team = g.getTeamOfPlayer(BedWars.player(aiPlayer));
                 if (team != null) {
-                    bedBlock = team.getTargetBlock().getBlock();
+                    bedBlock = BedWars.target(team).getBlock();
 
                     floodFill(bedBlock, 0);
                     if (bedBlock.getType().toString().toUpperCase().contains("BED")) {

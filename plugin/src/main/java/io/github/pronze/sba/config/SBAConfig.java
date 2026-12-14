@@ -1,44 +1,30 @@
 package io.github.pronze.sba.config;
 
-import io.github.pronze.sba.AddonAPI;
 import io.github.pronze.sba.SBA;
-import io.github.pronze.sba.fix.BungeecordNPC;
-import io.github.pronze.sba.utils.FirstStartConfigReplacer;
 import io.github.pronze.sba.utils.Logger;
 import net.md_5.bungee.api.ChatColor;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.lib.item.builder.ItemStackFactory;
 import org.screamingsandals.lib.plugin.ServiceManager;
 import org.screamingsandals.lib.utils.annotations.Service;
-import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
-import org.spongepowered.configurate.serialize.SerializationException;
 import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
-import io.github.pronze.sba.utils.SBAUtil;
 
 import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.FilenameFilter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.List;
-import java.util.stream.Collector;
 import java.util.stream.Collectors;
 
-import static org.screamingsandals.bedwars.lib.lang.I18n.i18nonly;
 
 @Service
 public class SBAConfig implements IConfigurator {
@@ -94,11 +80,6 @@ public class SBAConfig implements IConfigurator {
             saveFile("games-inventory/triples.yml");
             saveFile("games-inventory/squads.yml");
 
-            saveFile("shops/moved-to-bedwars.txt");
-
-            moveFileIfNeeded("shop.yml");
-            moveFileIfNeeded("upgradeShop.yml");
-
             saveShop("shop.yml", false);
             saveShop("upgradeShop.yml", false);
 
@@ -109,8 +90,6 @@ public class SBAConfig implements IConfigurator {
                     .build();
 
             configurationNode = loader.load();
-            moveFileIfNeeded("shop.yml");
-            moveFileIfNeeded("upgradeShop.yml");
 
             generator = new ConfigGenerator(loader, configurationNode);
             generator.start()
@@ -551,13 +530,13 @@ public class SBAConfig implements IConfigurator {
 
         public class LeaveItem {
             public int position() {
-                return Main.getConfigurator().config.getInt("hotbar.leave", 8);
+                return SBA.bedWarsConfig().getInt("hotbar.leave", 8);
             }
 
             public ItemStack get() {
-                ItemStack leave = Main.getConfigurator().readDefinedItem("leavegame", "SLIME_BALL");
+                ItemStack leave = SBA.bedWarsItem("leavegame", "SLIME_BALL");
                 ItemMeta leaveMeta = leave.getItemMeta();
-                leaveMeta.setDisplayName(i18nonly("leave_from_game_item", "Leave game"));
+                leaveMeta.setDisplayName("Leave game");
                 leave.setItemMeta(leaveMeta);
                 return leave;
             }
@@ -606,10 +585,7 @@ public class SBAConfig implements IConfigurator {
 
         public class EnchantApplyConfig {
             public List<String> keys() {
-                var keys = AddonAPI
-                        .getInstance()
-                        .getConfigurator().getSubKeys("upgrade-item.enchants");
-                return keys;
+                return SBAConfig.this.getSubKeys("upgrade-item.enchants");
             }
 
             public List<String> sharpness() {
@@ -689,21 +665,6 @@ public class SBAConfig implements IConfigurator {
         return getBoolean("update-checker.admins", true);
     }
 
-    private void moveFileIfNeeded(String path) {
-        var path1 = Bukkit.getPluginManager().getPlugin("SBA").getDataFolder().toPath().resolve("shops/" + path);
-        var path2 = SBA.getBedwarsPlugin().getDataFolder().toPath().resolve(path);
-        if (path1.toFile().exists())
-            if (!path2.toFile().exists() || path1.toFile().lastModified() > path2.toFile().lastModified())
-                try {
-                    Files.copy(
-                            path1,
-                            path2,
-                            StandardCopyOption.REPLACE_EXISTING);
-                } catch (IOException e) {
-                    Logger.error("Could not copy file {} from SBA/shops/{} to Bedwars/{}", path);
-                }
-    }
-
     public void forceReload() {
         loader = YamlConfigurationLoader
                 .builder()
@@ -713,8 +674,6 @@ public class SBAConfig implements IConfigurator {
 
         try {
             configurationNode = loader.load();
-            moveFileIfNeeded("shop.yml");
-            moveFileIfNeeded("upgradeShop.yml");
         } catch (ConfigurateException e) {
             e.printStackTrace();
         }
@@ -740,20 +699,16 @@ public class SBAConfig implements IConfigurator {
 
     public void saveShop(String fileName, boolean force) {
 
-        var path2 = SBA.getBedwarsPlugin().getDataFolder().toPath().resolve(fileName);
-
-        if (!path2.toFile().exists() || force)
-            try (var input = SBAConfig.class.getResourceAsStream("/shops/" + fileName)) {
-                System.out.println("Saving shop '" + fileName + "' at '" + path2 + "'");
-                path2.toFile().getParentFile().mkdirs();
-                try (var output = new FileOutputStream(path2.toFile())) {
-                    if (input != null)
-                        input.transferTo(output);
-                }
-            } catch (IOException e) {
-                Logger.error("Could not save store {} due to {}", fileName, e);
-            }
-
+        var folder = shopFolder.toPath();
+        var target = folder.resolve(fileName).normalize();
+        if (!target.startsWith(folder) || (!force && Files.exists(target))) return;
+        try (var input = SBAConfig.class.getResourceAsStream("/shops/" + fileName)) {
+            if (input == null) return;
+            Files.createDirectories(target.getParent());
+            Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            Logger.error("Could not save shop {} due to {}", fileName, e);
+        }
     }
 
     @Override
@@ -762,7 +717,6 @@ public class SBAConfig implements IConfigurator {
             node("version").set(plugin.getDescription().getVersion());
             saveConfig();
 
-            SBAUtil.reloadPlugin(Main.getInstance(), null);
         } catch (Exception ex) {
             ex.printStackTrace();
         }

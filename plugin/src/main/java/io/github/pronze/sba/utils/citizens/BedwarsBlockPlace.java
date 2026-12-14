@@ -1,6 +1,7 @@
 package io.github.pronze.sba.utils.citizens;
 
-import java.util.ArrayList;
+import io.github.pronze.sba.bedwars.BedWars;
+import org.screamingsandals.bedwars.api.types.server.LocationHolder;
 import java.util.List;
 
 import org.bukkit.Bukkit;
@@ -14,8 +15,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.lib.utils.reflect.Reflect;
 
 import io.github.pronze.sba.config.SBAConfig;
@@ -23,8 +23,6 @@ import io.github.pronze.sba.specials.SpawnerProtection;
 import io.github.pronze.sba.utils.Logger;
 import lombok.Getter;
 import lombok.Setter;
-import net.citizensnpcs.api.npc.BlockBreaker;
-import net.citizensnpcs.api.npc.BlockBreaker.BlockBreakerConfiguration;
 import net.citizensnpcs.api.trait.Trait;
 
 public class BedwarsBlockPlace extends Trait {
@@ -111,10 +109,10 @@ public class BedwarsBlockPlace extends Trait {
         if (isBreaking())
             return false;
         Player aiPlayer = (Player) npc.getEntity();
-        Game g = Main.getInstance().getGameOfPlayer(aiPlayer);
+        LocalGame g = BedWars.gameOf(aiPlayer);
         if (g == null)
             return false;
-        if (!g.isBlockAddedDuringGame(b.getLocation()))
+        if (!g.isBlockAddedDuringGame(LocationHolder.of(b.getLocation())))
             return false;
         return isBlockVisible(b);
     }
@@ -208,8 +206,8 @@ public class BedwarsBlockPlace extends Trait {
                 if (timerRefresh++ > 10) {
                     timerRefresh = 0;
 
-                    Game g = Main.getInstance().getGameOfPlayer(aiPlayer);
-                    g.getConnectedPlayers().forEach(otherPlayer -> {
+                    LocalGame g = BedWars.gameOf(aiPlayer);
+                    BedWars.players(g).forEach(otherPlayer -> {
                         otherPlayer.sendBlockDamage(blockLocation(blockToBreak.getLocation()),
                                 1 - ((float) blockBreakerCooldown / (float) blockBreakerTotal));
                     });
@@ -253,7 +251,7 @@ public class BedwarsBlockPlace extends Trait {
     public boolean isPlacable(Location currentLocation) {
         Player aiPlayer = (Player) npc.getEntity();
 
-        return !SpawnerProtection.getInstance().isProtected(Main.getInstance().getGameOfPlayer(aiPlayer),
+        return !SpawnerProtection.getInstance().isProtected(BedWars.gameOf(aiPlayer),
                 currentLocation)
                 && getAgainst(currentLocation.getBlock()) != null && isEmpty(currentLocation.getBlock());
     }

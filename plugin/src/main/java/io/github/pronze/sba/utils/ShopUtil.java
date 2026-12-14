@@ -1,5 +1,6 @@
 package io.github.pronze.sba.utils;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
@@ -7,13 +8,12 @@ import io.github.pronze.sba.data.DegradableItem;
 import io.github.pronze.sba.game.ArenaManager;
 import io.github.pronze.sba.game.IGameStorage;
 import io.github.pronze.sba.game.StoreType;
-import io.github.pronze.sba.inventories.SBAStoreInventoryV2;
+import io.github.pronze.sba.inventories.TeamUpgrade;
 import io.github.pronze.sba.lang.Message;
 import io.github.pronze.sba.lib.lang.LanguageService;
 import io.github.pronze.sba.service.PlayerWrapperService;
 import io.github.pronze.sba.wrapper.SBAPlayerWrapper;
 
-import org.screamingsandals.lib.item.meta.EnchantmentType;
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.spectator.Component;
 
@@ -23,23 +23,21 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.BedwarsAPI;
+import org.screamingsandals.bedwars.api.Team;
 import org.screamingsandals.bedwars.api.TeamColor;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.GameStore;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.ItemSpawnerType;
 import org.screamingsandals.bedwars.api.utils.ColorChanger;
 import org.screamingsandals.simpleinventories.builder.LocalOptionsBuilder;
 import org.screamingsandals.simpleinventories.events.ItemRenderEvent;
 import org.screamingsandals.simpleinventories.inventory.PlayerItemInfo;
-import org.screamingsandals.simpleinventories.inventory.Property;
 import org.spongepowered.configurate.ConfigurationNode;
 
 import java.io.File;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -93,7 +91,7 @@ public class ShopUtil {
         return getMaterialFromArmorOrTools(material.name());
     }
 
-    public static boolean buyArmor(Player player, Material mat_boots, IGameStorage gameStorage, Game game) {
+    public static boolean buyArmor(Player player, Material mat_boots, IGameStorage gameStorage, LocalGame game) {
         final var playerInventory = player.getInventory();
         final var playerBoots = playerInventory.getBoots();
         final var matName = getMaterialFromArmorOrTools(mat_boots);
@@ -150,164 +148,49 @@ public class ShopUtil {
         return true;
     }
 
-    public static void increaseTeamEnchant(Player teamPlayer, @Nullable ItemStack item, Enchantment damageAll,
-            int levelToAdd) {
-        if (!canApply(damageAll, item))
-            return;
-        int level = item.getEnchantmentLevel(damageAll);
-        item.addUnsafeEnchantment(damageAll, level + levelToAdd);
+    public static ItemStack applyTeamEnchants(Player player, ItemStack item) {
+        var game = BedWars.gameOf(player);
+        var team = game.getTeamOfPlayer(BedWars.player(player));
+        var storage = SBA.getInstance().getGameStorage(game).orElseThrow();
+        applyEnchants(item, equipmentUpgrades(storage, team));
+        return item;
     }
 
-    public static ItemStack applyTeamEnchants(Player player, ItemStack newItem) {
-        final var game = Main.getInstance().getGameOfPlayer(player);
-        var gameStorage = SBA
-                .getInstance()
-                .getGameStorage(game)
-                .orElseThrow();
+    record EquipmentUpgrade(Enchantment enchantment, int level, List<String> materials) {}
 
-        final var typeName = newItem.getType().name();
-        final var team = game.getTeamOfPlayer(player);
-
-        int sharpnessLevel = gameStorage.getSharpnessLevel(team).orElse(0);
-        if (sharpnessLevel > 0 && canApply(Enchantment.DAMAGE_ALL, newItem))
-            newItem.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, sharpnessLevel);
-        int knockbackLebel = gameStorage.getKnockbackLevel(team).orElse(0);
-        if (knockbackLebel > 0 && canApply(Enchantment.KNOCKBACK, newItem))
-            newItem.addUnsafeEnchantment(Enchantment.KNOCKBACK, knockbackLebel);
-        int efficiencyLevel = gameStorage.getEfficiencyLevel(team).orElse(0);
-        if (efficiencyLevel > 0 && canApply(Enchantment.DIG_SPEED, newItem))
-            newItem.addUnsafeEnchantment(Enchantment.DIG_SPEED, efficiencyLevel);
-        int protectionLevel = gameStorage.getProtectionLevel(team).orElse(0);
-        if (protectionLevel > 0 && canApply(Enchantment.PROTECTION_ENVIRONMENTAL, newItem))
-            newItem.addUnsafeEnchantment(Enchantment.PROTECTION_ENVIRONMENTAL, protectionLevel);
-        List<String> ignoredKeys = List.of("sharpness", "knockback", "protection", "efficiency");
-        SBAConfig.getInstance().upgrades().enchants().keys().forEach(ench -> {
-            Optional<Enchantment> ec = Arrays.stream(Enchantment.values())
-                    .filter(x -> x.getName().equalsIgnoreCase(ench)||EnchantmentType.of(x).location().path().equalsIgnoreCase(ench))
-                    .findFirst();
-            if (ignoredKeys.contains(ench))
-                return;
-            if (!canApply(ench, newItem))
-                return;
-            if (!ec.isPresent()) {
-                Logger.error(
-                        "SBA doesn't know how to apply enchant {}, it is not a valid enchant, check https://hub.spigotmc.org/javadocs/bukkit/org/bukkit/enchantments/Enchantment.html for a list of enchant on your version of minecraft",
-                        ench);
-                return;
-            }
-            Enchantment ech = ec.get();
-            int level = gameStorage.getEnchantLevel(team, ench).orElse(0);
-            if (level > 0)
-                newItem.addUnsafeEnchantment(ech, level);
-        });
-        return newItem;
+    private static List<EquipmentUpgrade> equipmentUpgrades(IGameStorage storage, Team team) {
+        var config = SBAConfig.getInstance().upgrades().enchants();
+        var upgrades = new ArrayList<EquipmentUpgrade>();
+        for (var key : config.keys()) {
+            var level = storage.getEnchantLevel(team, key).orElse(0);
+            if (level <= 0) continue;
+            var enchantment = enchantment(key);
+            if (enchantment != null) upgrades.add(new EquipmentUpgrade(enchantment, level, config.of(key)));
+        }
+        return upgrades;
     }
 
-    public static org.screamingsandals.lib.item.ItemStack applyTeamEnchants(Player player, org.screamingsandals.lib.item.ItemStack newItem, StoreType type, List<Property> list) {
-        final var game = Main.getInstance().getGameOfPlayer(player);
-        var gameStorage = SBA
-                .getInstance()
-                .getGameStorage(game)
-                .orElseThrow();
+    static Enchantment enchantment(String key) {
+        return switch (key.toLowerCase(Locale.ROOT)) {
+            case "sharpness" -> Enchantment.DAMAGE_ALL;
+            case "knockback" -> Enchantment.KNOCKBACK;
+            case "efficiency" -> Enchantment.DIG_SPEED;
+            case "protection" -> Enchantment.PROTECTION_ENVIRONMENTAL;
+            default -> Arrays.stream(Enchantment.values())
+                    .filter(e -> e.getKey().getKey().equalsIgnoreCase(key) || e.getName().equalsIgnoreCase(key))
+                    .findFirst().orElse(null);
+        };
+    }
 
-        final var team = game.getTeamOfPlayer(player);
-
-        int sharpnessLevel = gameStorage.getSharpnessLevel(team).orElse(0);
-        if (list.stream().anyMatch(prop -> prop.hasName() && prop.getPropertyName().equalsIgnoreCase("sharpness")))
-            if (sharpnessLevel > 0 && canApply(Enchantment.DAMAGE_ALL, newItem))
-                newItem = clampOrApplyEnchants(newItem, sharpnessLevel, Enchantment.DAMAGE_ALL, type,
-                        SBAConfig.getInstance().node("upgrades", "limit", "Sharpness").getInt(1));
-        int knockbackLebel = gameStorage.getKnockbackLevel(team).orElse(0);
-        if (list.stream().anyMatch(prop -> prop.hasName() && prop.getPropertyName().equalsIgnoreCase("knockback")))
-            if (knockbackLebel > 0 && canApply(Enchantment.KNOCKBACK, newItem))
-                newItem = clampOrApplyEnchants(newItem, knockbackLebel, Enchantment.KNOCKBACK, type,
-                        SBAConfig.getInstance().node("upgrades", "limit", "Knockback").getInt(1));
-        int efficiencyLevel = gameStorage.getEfficiencyLevel(team).orElse(0);
-        if (list.stream().anyMatch(prop -> prop.hasName() && prop.getPropertyName().equalsIgnoreCase("Efficiency")))
-            if (efficiencyLevel > 0 && canApply(Enchantment.DIG_SPEED, newItem))
-                newItem = clampOrApplyEnchants(newItem, efficiencyLevel, Enchantment.DIG_SPEED, type,
-                        SBAConfig.getInstance().node("upgrades", "limit", "Efficiency").getInt(1));
-        int protectionLevel = gameStorage.getProtectionLevel(team).orElse(0);
-        if (list.stream().anyMatch(prop -> prop.hasName() && prop.getPropertyName().equalsIgnoreCase("Protection")))
-            if (protectionLevel > 0 && canApply(Enchantment.PROTECTION_ENVIRONMENTAL, newItem))
-                newItem = clampOrApplyEnchants(newItem, protectionLevel, Enchantment.PROTECTION_ENVIRONMENTAL,
-                        StoreType.UPGRADES,
-                        SBAConfig.getInstance().node("upgrades", "limit", "Protection").getInt(1));
-        List<String> ignoredKeys = List.of("sharpness", "knockback", "protection", "efficiency");
-        for (String ench : SBAConfig.getInstance().upgrades().enchants().keys()) {
-            Optional<Enchantment> ec = Arrays.stream(Enchantment.values())
-                    .filter(x -> x.getName().equalsIgnoreCase(ench)||EnchantmentType.of(x).location().path().equalsIgnoreCase(ench))
-                    .findFirst();
-            if (ignoredKeys.contains(ench))
-                continue;
-            if (!canApply(ench, newItem))
-                continue;
-            if (!list.stream()
-                    .anyMatch(prop -> prop.hasName() && prop.getPropertyName().equalsIgnoreCase(ench)))
-                continue;
-            if (!ec.isPresent()) {
-                Logger.error(
-                        "SBA doesn't know how to apply enchant {}, it is not a valid enchant, check https://hub.spigotmc.org/javadocs/bukkit/org/bukkit/enchantments/Enchantment.html for a list of enchant on your version of minecraft",
-                        ench);
+    static void applyEnchants(ItemStack item, List<EquipmentUpgrade> upgrades) {
+        for (var upgrade : upgrades) {
+            if (upgrade.materials().stream().noneMatch(part -> item.getType().name().contains(part.toUpperCase(Locale.ROOT)))) {
                 continue;
             }
-            Enchantment ech = ec.get();
-            int level = gameStorage.getEnchantLevel(team, ench).orElse(0);
-            if (level > 0)
-                newItem = clampOrApplyEnchants(newItem, sharpnessLevel, ech,
-                        type,
-                        SBAConfig.getInstance().node("upgrades", "limit", ench).getInt(1));
+            if (item.getEnchantmentLevel(upgrade.enchantment()) < upgrade.level()) {
+                item.addUnsafeEnchantment(upgrade.enchantment(), upgrade.level());
+            }
         }
-        return newItem;
-    }
-
-    private static boolean canApply(String string, ItemStack newItem) {
-        if (SBAConfig.getInstance().upgrades().enchants().of(string) == null) {
-            Logger.error("SBA doesn't know how to apply enchant {}, add it in the upgrade-item.enchants.ENCHANT_HERE",
-                    string);
-            return false;
-        }
-        return SBAConfig.getInstance().upgrades().enchants().of(string).stream()
-                .anyMatch(x -> newItem.getType().toString().contains(x.toUpperCase()));
-    }
-
-    private static boolean canApply(String string, org.screamingsandals.lib.item.ItemStack newItem) {
-        if (SBAConfig.getInstance().upgrades().enchants().of(string) == null) {
-            Logger.error("SBA doesn't know how to apply enchant {}, add it in the upgrade-item.enchants.ENCHANT_HERE",
-                    string);
-            return false;
-        }
-        return SBAConfig.getInstance().upgrades().enchants().of(string).stream()
-                .anyMatch(x -> newItem.getMaterial().platformName().contains(x.toUpperCase()));
-    }
-
-    private static boolean canApply(Enchantment string, ItemStack newItem) {
-        return canApply(getName(string), newItem);
-    }
-
-    private static boolean canApply(Enchantment string, org.screamingsandals.lib.item.ItemStack newItem) {
-        return canApply(getName(string), newItem);
-    }
-
-    private static String getName(Enchantment ech) {
-        if (ech == Enchantment.DAMAGE_ALL)
-            return ("sharpness");
-        if (ech == Enchantment.KNOCKBACK)
-            return ("sharpness");
-        if (ech == Enchantment.DIG_SPEED)
-            return ("efficiency");
-        if (ech == Enchantment.PROTECTION_ENVIRONMENTAL)
-            return ("protection");
-        AtomicReference<String> str = new AtomicReference<>();
-        SBAConfig.getInstance().upgrades().enchants().keys().forEach(ench -> {
-            Optional<Enchantment> ec = Arrays.stream(Enchantment.values())
-                    .filter(x -> x.getName().equalsIgnoreCase(ench)||EnchantmentType.of(x).location().path().equalsIgnoreCase(ench))
-                    .findFirst();
-            if (ec.isPresent() && ec.get().equals(ech))
-                str.set(ench);
-        });
-        return str.get();
-
     }
 
     static <K, V> List<K> getAllKeysForValue(Map<K, V> mapOfWords, V value) {
@@ -338,13 +221,13 @@ public class ShopUtil {
             final PlayerInventory playerInventory = player.getInventory();
 
             if (materialName.contains("HELMET")) {
-                playerInventory.setHelmet(colorChanger.applyColor(teamColor, itemStack));
+                playerInventory.setHelmet(colorChanger.applyColor(teamColor, org.screamingsandals.bedwars.api.types.server.ItemStackHolder.of(itemStack)).as(ItemStack.class));
             } else if (materialName.contains("CHESTPLATE")) {
-                playerInventory.setChestplate(colorChanger.applyColor(teamColor, itemStack));
+                playerInventory.setChestplate(colorChanger.applyColor(teamColor, org.screamingsandals.bedwars.api.types.server.ItemStackHolder.of(itemStack)).as(ItemStack.class));
             } else if (materialName.contains("LEGGINGS")) {
-                playerInventory.setLeggings(colorChanger.applyColor(teamColor, itemStack));
+                playerInventory.setLeggings(colorChanger.applyColor(teamColor, org.screamingsandals.bedwars.api.types.server.ItemStackHolder.of(itemStack)).as(ItemStack.class));
             } else if (materialName.contains("BOOTS")) {
-                playerInventory.setBoots(colorChanger.applyColor(teamColor, itemStack));
+                playerInventory.setBoots(colorChanger.applyColor(teamColor, org.screamingsandals.bedwars.api.types.server.ItemStackHolder.of(itemStack)).as(ItemStack.class));
             } else if (materialName.contains("PICKAXE")) {
                 playerInventory.setItem(7, itemStack);
             } else if (materialName.contains("AXE")) {
@@ -352,7 +235,7 @@ public class ShopUtil {
             } else if (materialName.contains("SWORD")) {
                 playerInventory.setItem(0, itemStack);
             } else {
-                playerInventory.addItem(colorChanger.applyColor(teamColor, itemStack));
+                playerInventory.addItem(colorChanger.applyColor(teamColor, org.screamingsandals.bedwars.api.types.server.ItemStackHolder.of(itemStack)).as(ItemStack.class));
             }
         });
 
@@ -396,17 +279,35 @@ public class ShopUtil {
         message.forEach(st -> player.sendMessage(translateColors(st)));
     }
 
-    public static File normalizeShopFile(String name) {
-        var dataFolder = SBA.getBedwarsPlugin().getDataFolder();
-        if (name.split("\\.").length > 1) {
-            return dataFolder.toPath().resolve(name).toFile();
-        }
+    public static StoreType storeType(GameStore store) {
+        var name = store.getShopFile();
+        return StoreType.of(name == null || name.isBlank() ? store.getShopCustomName() : name);
+    }
 
-        var fileg = dataFolder.toPath().resolve(name + ".groovy").toFile();
-        if (fileg.exists()) {
-            return fileg;
+    public static String defaultShopFile(StoreType type) {
+        return type == StoreType.UPGRADES ? "upgradeShop.yml" : "shop.yml";
+    }
+
+    public static File resolveShopFile(File folder, GameStore store) {
+        var name = store.getShopFile();
+        if (name != null && !name.isBlank()) {
+            var named = normalizeShopFile(folder, name);
+            if (named.isFile()) return named;
         }
-        return dataFolder.toPath().resolve(name + ".yml").toFile();
+        return normalizeShopFile(folder, defaultShopFile(storeType(store)));
+    }
+
+    public static File normalizeShopFile(String name) {
+        return normalizeShopFile(SBAConfig.getInstance().shopFolder, name);
+    }
+
+    private static File normalizeShopFile(File folder, String name) {
+        // SimpleInventories resolves relative paths against the plugin data folder again.
+        var root = folder.toPath().toAbsolutePath().normalize();
+        var fileName = new File(name.trim().replace('\\', '/')).getName();
+        if (fileName.contains(".")) return root.resolve(fileName).toFile();
+        var groovy = root.resolve(fileName + ".groovy").toFile();
+        return groovy.isFile() ? groovy : root.resolve(fileName + ".yml").toFile();
     }
 
     public static Map<?, ?> nullValuesAllowingMap(Object... objects) {
@@ -426,74 +327,30 @@ public class ShopUtil {
     public static org.screamingsandals.lib.item.ItemStack setLore(org.screamingsandals.lib.item.ItemStack item, PlayerItemInfo itemInfo, String price, ItemSpawnerType type, Player player) {
         var enabled = itemInfo.getFirstPropertyByName("generateLore")
                 .map(property -> property.getPropertyData().getBoolean())
-                .orElseGet(() -> Main.getConfigurator().config.getBoolean("lore.generate-automatically", true));
+                .orElseGet(() -> SBA.bedWarsConfig().getBoolean("lore.generate-automatically", true));
 
         if (enabled) {
             final var originalList = item.getLore();
 
-            final var isSharp = itemInfo.getFirstPropertyByName("sharpness").isPresent();
-            final var isProt = itemInfo.getFirstPropertyByName("protection").isPresent();
-            final var isEfficiency = itemInfo.getFirstPropertyByName("efficiency").isPresent();
-            final var isKnockback = itemInfo.getFirstPropertyByName("knockback").isPresent();
-
-            final var game = Main.getInstance().getGameOfPlayer(player);
-            final var arena = ArenaManager
-                    .getInstance()
-                    .get(game.getName())
-                    .orElseThrow();
-
-            if (isSharp) {
-                final var currentLevel = arena.getStorage().getSharpnessLevel(game.getTeamOfPlayer(player))
-                        .orElseThrow() + 1;
-                var limit = SBAConfig.getInstance().node("upgrades", "limit", "Sharpness").getInt(2);
-                limit = Math.min(limit, SBAStoreInventoryV2.sharpnessPrices.size());
-                if (currentLevel <= limit) {
-                    price = String.valueOf(SBAStoreInventoryV2.sharpnessPrices
-                            .get(arena.getStorage().getSharpnessLevel(game.getTeamOfPlayer(player)).orElseThrow()));
+            final var game = BedWars.gameOf(player);
+            var storage = ArenaManager.getInstance().getGameStorage(game.getName()).orElseThrow();
+            var upgrade = TeamUpgrade.offer(itemInfo.getProperties(), storage,
+                    game.getTeamOfPlayer(BedWars.player(player)), Integer.parseInt(price));
+            if (upgrade != null) {
+                if (!upgrade.available()) {
+                    return item.withItemLore(LanguageService.getInstance().get(MessageKeys.SHOP_MAX_ENCHANT).toComponentList());
                 }
-            }
-
-            if (isProt) {
-                final var currentLevel = arena.getStorage().getProtectionLevel(game.getTeamOfPlayer(player))
-                        .orElseThrow() + 1;
-                var limit = SBAConfig.getInstance().node("upgrades", "limit", "Protection").getInt(4);
-                limit = Math.min(limit, SBAStoreInventoryV2.protectionPrices.size());
-                if (currentLevel <= limit) {
-                    price = String.valueOf(SBAStoreInventoryV2.protectionPrices.get(
-                            arena.getStorage().getProtectionLevel(game.getTeamOfPlayer(player)).orElseThrow()));
-                }
-            }
-
-            if (isEfficiency) {
-                final var currentLevel = arena.getStorage().getEfficiencyLevel(game.getTeamOfPlayer(player))
-                        .orElseThrow() + 1;
-                var limit = SBAConfig.getInstance().node("upgrades", "limit", "Efficiency").getInt(4);
-                limit = Math.min(limit, SBAStoreInventoryV2.efficiencyPrices.size());
-                if (currentLevel <= limit) {
-                    price = String.valueOf(SBAStoreInventoryV2.efficiencyPrices.get(
-                            arena.getStorage().getEfficiencyLevel(game.getTeamOfPlayer(player)).orElseThrow()));
-                }
-            }
-
-            if (isKnockback) {
-                final var currentLevel = arena.getStorage().getKnockbackLevel(game.getTeamOfPlayer(player))
-                        .orElseThrow() + 1;
-                var limit = SBAConfig.getInstance().node("upgrades", "limit", "Knockback").getInt(4);
-                limit = Math.min(limit, SBAStoreInventoryV2.knockbackPrices.size());
-                if (currentLevel <= limit) {
-                    price = String.valueOf(SBAStoreInventoryV2.knockbackPrices.get(
-                            arena.getStorage().getKnockbackLevel(game.getTeamOfPlayer(player)).orElseThrow()));
-                }
+                price = String.valueOf(upgrade.price());
             }
 
             String finalPrice = price;
             final var newList = itemInfo.getFirstPropertyByName("generatedLoreText")
                     .map(property -> property.getPropertyData().childrenList().stream()
                             .map(ConfigurationNode::getString))
-                    .orElseGet(() -> Main.getConfigurator().config.getStringList("lore.text").stream())
+                    .orElseGet(() -> SBA.bedWarsConfig().getStringList("lore.text").stream())
                     .map(s -> s
                             .replaceAll("%price%", finalPrice)
-                            .replaceAll("%resource%", type.getItemName())
+                            .replaceAll("%resource%", type.getName())
                             .replaceAll("%amount%", Integer.toString(itemInfo.getStack().getAmount())))
                     .map(s -> ChatColor.translateAlternateColorCodes('&', s))
                     .map(Component::fromLegacy)
@@ -528,83 +385,39 @@ public class ShopUtil {
         return Message.of(List.of(stringBuilder.toString().trim())).toComponent();
     }
 
-    public static void addEnchantsToPlayerArmor(Player player, int newLevel) {
-        for (var item : player.getInventory().getArmorContents()) {
-            if (item != null) {
-                applyTeamEnchants(player, item);
-            }
-        }
-    }
-
-    public static org.screamingsandals.lib.item.ItemStack clampOrApplyEnchants(org.screamingsandals.lib.item.ItemStack item, int level, Enchantment enchantment, StoreType type,
-            int maxLevel) {
-        Logger.trace("--- {} ENCHANT IS lvl {}/{}", enchantment, level, maxLevel);
-
-        if (type == StoreType.UPGRADES) {
-            level = level + 1;
-        }
-        if (level > maxLevel) {
-
-            item = item.withItemLore(LanguageService
-                    .getInstance()
-                    .get(MessageKeys.SHOP_MAX_ENCHANT)
-                    .toComponentList());
-
-            if (item.getEnchantments() != null) {
-                item.getEnchantments().clear();
-            }
-        } else if (level > 0) {
-            item = item.withEnchantment(org.screamingsandals.lib.item.meta.Enchantment.of(enchantment).withLevel(level));
-        }
-        return item;
-    }
-
-    /**
-     * Applies enchants to displayed items in SBA store inventory.
-     * Enchants are applied and are dependent on the team upgrades the player's team
-     * has.
-     *
-     * @param item
-     * @param event
-     */
-    public static org.screamingsandals.lib.item.ItemStack applyTeamUpgradeEnchantsToItem(org.screamingsandals.lib.item.ItemStack item, ItemRenderEvent event, StoreType type) {
-        final var player = event.getPlayer().as(Player.class);
-        final var game = Main.getInstance().getGameOfPlayer(player);
-        if (game == null)
-            return item;
-        final var typeName = item.getMaterial().platformName();
-        final var runningTeam = game.getTeamOfPlayer(player);
-        if (runningTeam == null)
-            return item;
-
+    public static org.screamingsandals.lib.item.ItemStack applyTeamUpgradeEnchantsToItem(
+            org.screamingsandals.lib.item.ItemStack item, ItemRenderEvent event) {
         var prices = event.getInfo().getOriginal().getPrices();
-        if (!prices.isEmpty()) {
+        if (prices.isEmpty()) return item;
+        var player = event.getPlayer().as(Player.class);
+        var game = BedWars.gameOf(player);
+        if (game == null) return item;
+        var team = game.getTeamOfPlayer(BedWars.player(player));
+        var storage = SBA.getInstance().getGameStorage(game);
+        if (team == null || storage.isEmpty()) return item;
 
-            ArrayList<Component> lore = new ArrayList<>(item.getLore());
-
-            lore.add(
-                    (LanguageService
-                            .getInstance()
-                            .get(MessageKeys.CLICK_TO_PURCHASE)
-                            .toComponent()));
-            item = item.withItemLore(lore);
+        var offer = TeamUpgrade.offer(event.getOriginalInfo().getProperties(), storage.get(), team, prices.get(0).getAmount());
+        if (offer != null) {
+            if (!offer.available()) {
+                return item.withItemLore(LanguageService.getInstance().get(MessageKeys.SHOP_MAX_ENCHANT).toComponentList());
+            }
+            var enchantment = enchantment(offer.name());
+            if (enchantment != null) {
+                item = item.withEnchantment(org.screamingsandals.lib.item.meta.Enchantment.of(enchantment).withLevel(offer.level()));
+            }
+            var name = item.getDisplayName();
+            if (name != null && offer.level() < romanNumerals.size() && name.toLegacy().endsWith(" I")) {
+                item = item.withDisplayName(name.replaceText(" I", " " + romanNumerals.get(offer.level())));
+            }
         }
-
-        var maybeStorage = SBA.getInstance()
-                .getGameStorage(game);
-        if (maybeStorage.isPresent()) {
-            var gameStorage = maybeStorage.get();
-            final var afterUnderscore = typeName;
-            // .substring(typeName.contains("_") ? typeName.indexOf("_") + 1 : 0);
-
-            item = ShopUtil.applyTeamEnchants(player, item, type, event.getOriginalInfo().getProperties());
-        }
-        return item;
+        var lore = new ArrayList<>(item.getLore());
+        lore.add(LanguageService.getInstance().get(MessageKeys.CLICK_TO_PURCHASE).toComponent());
+        return item.withItemLore(lore);
     }
 
     // TODO:
     public static void generateOptions(LocalOptionsBuilder localOptionsBuilder) {
-        final var backItem = Main.getConfigurator().readDefinedItem("shopback", "BARRIER");
+        final var backItem = SBA.bedWarsItem("shopback", "BARRIER");
         final var backItemMeta = backItem.getItemMeta();
 
         // backItemMeta.setDisplayName(Message.of());
@@ -643,34 +456,24 @@ public class ShopUtil {
         }
     }
 
-    public static void applyTeamUpgrades(@NotNull Player player, Game game) {
+    public static void applyTeamUpgrades(@NotNull Player player, LocalGame game) {
         if (game == null)
             return;
-        final var team = game.getTeamOfPlayer(player);
+        final var team = game.getTeamOfPlayer(BedWars.player(player));
         if (team == null)
             return;
-        var maybeGameStorage = ArenaManager
-                .getInstance()
-                .get(game.getName());
-        if (!maybeGameStorage.isPresent())
-            return;
-        final var gameStorage = maybeGameStorage.get()
-                .getStorage();
-        final var teamProtectionLevel = gameStorage.getProtectionLevel(team).orElse(0);
-        if (teamProtectionLevel > 0)
-            ShopUtil.addEnchantsToPlayerArmor(player, teamProtectionLevel);
-        final var finalTeamSharpnessLevel = gameStorage.getSharpnessLevel(team).orElse(0);
-        final var finalTeamEfficiencyLevel = gameStorage.getEfficiencyLevel(team).orElse(0);
-
-        Logger.trace("Player teamProtectionLevel {}", teamProtectionLevel);
-        Logger.trace("Player finalTeamSharpnessLevel {}", finalTeamSharpnessLevel);
-        Logger.trace("Player finalTeamEfficiencyLevel {}", finalTeamEfficiencyLevel);
-
-        Arrays.stream(player.getInventory().getContents())
-                .filter(Objects::nonNull)
-                .forEach(item -> {
-                    applyTeamEnchants(player, item);
-                });
+        var storage = ArenaManager.getInstance().getGameStorage(game.getName());
+        if (storage.isEmpty()) return;
+        var upgrades = equipmentUpgrades(storage.get(), team);
+        if (upgrades.isEmpty()) return;
+        // PlayerInventory includes worn armor and the off hand. Write back changed copies as well.
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            var item = inventory.getItem(slot);
+            if (item == null || item.getType().isAir()) continue;
+            var updated = item.clone();
+            applyEnchants(updated, upgrades);
+            if (!updated.equals(item)) inventory.setItem(slot, updated);
+        }
     }
-
 }

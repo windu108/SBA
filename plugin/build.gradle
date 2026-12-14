@@ -33,19 +33,58 @@ slib {
     }
 }
 
+processResources {
+    doLast {
+        def target = file("${buildDir}/resources/main/plugin.yml")
+        def source = file('src/main/resources/plugin.yml')
+        if (source.exists() && target.exists()) {
+            target.text = source.text
+        }
+    }
+}
+
 jar {
     manifest {
         attributes([
                 'paperweight-mappings-namespace': 'mojang'
         ])
     }
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+shadowJar {
+    doLast {
+        def requiredEntries = [
+                'plugin.yml',
+                'shops/shop.yml',
+                'shops/upgradeShop.yml',
+                'sba/si/SimpleInventoriesCore.class',
+                'sba/si/bukkit/SimpleInventoriesBukkit.class'
+        ]
+        new java.util.zip.ZipFile(archiveFile.get().asFile).withCloseable { archive ->
+            requiredEntries.each { path ->
+                if (archive.getEntry(path) == null) {
+                    throw new GradleException("SBA cannot start without ${path} in the shaded JAR")
+                }
+            }
+        }
+    }
+}
+
+configurations.testCompileOnly.extendsFrom(configurations.compileOnly)
+
+test {
+    // Exercise the same relocated classes that the server loads from the plugin JAR.
+    classpath = files(sourceSets.test.output, tasks.shadowJar.archiveFile, configurations.testCompileClasspath)
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.10'
     compileOnly 'me.clip:placeholderapi:' + PAPI_VERSION
     compileOnly 'me.frap.vulcan:VulcanAPI:1.0.0'
     implementation "net.kyori:adventure-platform-bukkit:4.2.0"
     implementation "net.kyori:adventure-text-minimessage:4.12.0"
+    implementation 'net.kyori:adventure-text-serializer-plain:4.2.0'
     implementation project(':SBA-API')
 
     implementation 'me.lucko:commodore:' + COMMODORE_VERSION, {
@@ -63,7 +102,4 @@ dependencies {
     compileOnly "net.citizensnpcs:citizens-main:2.0.39-SNAPSHOT", {
         exclude group: 'net.byteflux', module: 'libby-bukkit'
     }
-}
-test {
-    useJUnitPlatform()
 }

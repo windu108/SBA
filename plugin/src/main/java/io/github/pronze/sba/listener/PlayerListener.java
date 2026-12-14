@@ -1,9 +1,9 @@
 package io.github.pronze.sba.listener;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.Permissions;
 import io.github.pronze.sba.SBA;
-import io.github.pronze.sba.UpdateChecker;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.data.DegradableItem;
 import io.github.pronze.sba.game.ArenaManager;
@@ -41,9 +41,8 @@ import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
 import org.bukkit.scheduler.BukkitRunnable;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.game.GameStatus;
-import org.screamingsandals.bedwars.game.GamePlayer;
+import org.screamingsandals.bedwars.api.player.BWPlayer;
 import org.screamingsandals.lib.Server;
 import org.screamingsandals.lib.impl.bukkit.utils.Version;
 import org.screamingsandals.lib.player.Players;
@@ -80,11 +79,11 @@ public class PlayerListener implements Listener {
     public void onPlayerDeath(PlayerDeathEvent e) {
         final var player = e.getEntity();
 
-        if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             return;
         }
 
-        final var game = Main.getInstance().getGameOfPlayer(player);
+        final var game = BedWars.gameOf(player);
         if (game.getStatus() != GameStatus.RUNNING) {
             return;
         }
@@ -95,7 +94,7 @@ public class PlayerListener implements Listener {
                 .orElseThrow();
 
         final var itemArr = new ArrayList<ItemStack>();
-        final var sword = Main.isLegacy() ? new ItemStack(Material.valueOf("WOOD_SWORD"))
+        final var sword = BedWars.isLegacy() ? new ItemStack(Material.valueOf("WOOD_SWORD"))
                 : new ItemStack(Material.WOODEN_SWORD);
 
         Stream<ItemStack> stream;
@@ -138,7 +137,7 @@ public class PlayerListener implements Listener {
         if (SBAConfig.getInstance().getBoolean("give-killer-resources", true)) {
             final var killer = e.getEntity().getKiller();
 
-            if (killer != null && Main.getInstance().isPlayerPlayingAnyGame(killer)
+            if (killer != null && BedWars.isPlayerInGame(killer)
                     && killer.getGameMode() == GameMode.SURVIVAL) {
                 Arrays.stream(player.getInventory().getContents())
                         .filter(Objects::nonNull)
@@ -152,26 +151,25 @@ public class PlayerListener implements Listener {
             }
         }
 
-        final var gVictim = Main.getPlayerGameProfile(player);
-        final var victimTeam = game.getTeamOfPlayer(player);
+        final var gVictim = BedWars.player(player);
+        final var victimTeam = game.getTeamOfPlayer(gVictim);
 
         if (victimTeam == null)
             return;
         if (SBAConfig.getInstance().getBoolean("respawn-cooldown.enabled", true) &&
-                victimTeam.isAlive() && game.isPlayerInAnyTeam(player) &&
-                game.getTeamOfPlayer(player).isTargetBlockExists()) {
+                victimTeam.isAlive() && victimTeam.getTarget().isValid()) {
 
             new BukkitRunnable() {
-                final GamePlayer gamePlayer = gVictim;
-                final Player player = gamePlayer.player;
+                final BWPlayer gamePlayer = gVictim;
+                final Player player = gamePlayer.as(Player.class);
 
                 final SBAPlayerWrapper wrappedPlayer = Players.wrapPlayer(player).as(SBAPlayerWrapper.class);
-                int livingTime = Main.getInstance().getConfig().getInt("respawn-cooldown.time", 5);
+                int livingTime = SBA.bedWarsConfig().getInt("respawn-cooldown.time", 5);
                 byte buffer = 2;
 
                 @Override
                 public void run() {
-                    if (!Main.isPlayerInGame(player)) {
+                    if (!BedWars.isPlayerInGame(player)) {
                         this.cancel();
                         return;
                     }
@@ -200,7 +198,7 @@ public class PlayerListener implements Listener {
                     }
 
                     if (livingTime <= 0) {
-                        if (gVictim.isSpectator && buffer > 0) {
+                        if (gVictim.isSpectator() && buffer > 0) {
                             buffer--;
                         } else {
                             LanguageService
@@ -217,7 +215,7 @@ public class PlayerListener implements Listener {
                                     org.screamingsandals.lib.spectator.Component.empty(),
                                     5, 40, 5);
                             ShopUtil.giveItemToPlayer(itemArr, player,
-                                    Main.getInstance().getGameByName(game.getName()).getTeamOfPlayer(player)
+                                    BedWars.getGame(game.getName()).getTeamOfPlayer(BedWars.player(player))
                                             .getColor());
                             ShopUtil.applyTeamUpgrades(player, game);
                             this.cancel();
@@ -238,7 +236,7 @@ public class PlayerListener implements Listener {
 
         final var player = (Player) event.getWhoClicked();
 
-        if (!Main.isPlayerInGame(player))
+        if (!BedWars.isPlayerInGame(player))
             return;
 
         if (SBAConfig.getInstance().getBoolean("disable-armor-inventory-movement", true) &&
@@ -271,7 +269,7 @@ public class PlayerListener implements Listener {
     public void onItemDrop(PlayerDropItemEvent evt) {
         final var player = evt.getPlayer();
 
-        if (!Main.isPlayerInGame(player))
+        if (!BedWars.isPlayerInGame(player))
             return;
         if (!SBAConfig.getInstance().getBoolean("block-item-drops", true))
             return;
@@ -287,7 +285,7 @@ public class PlayerListener implements Listener {
 
     @EventHandler
     public void itemDamage(PlayerItemDamageEvent event) {
-        if (!Main.isPlayerInGame(event.getPlayer())) {
+        if (!BedWars.isPlayerInGame(event.getPlayer())) {
             return;
         }
 
@@ -355,8 +353,8 @@ public class PlayerListener implements Listener {
         if (entity instanceof Player) {
             final var player = (Player) entity;
 
-            if (Main.isPlayerInGame(player)) {
-                final var game = Main.getInstance().getGameOfPlayer(player);
+            if (BedWars.isPlayerInGame(player)) {
+                final var game = BedWars.gameOf(player);
                 ArenaManager
                         .getInstance()
                         .get(game.getName())
@@ -374,7 +372,7 @@ public class PlayerListener implements Listener {
         final var item = event.getItem();
         final var player = event.getPlayer();
 
-        if (!Main.isPlayerInGame(player))
+        if (!BedWars.isPlayerInGame(player))
             return;
 
         if (item.getType() == Material.POTION) {
@@ -404,7 +402,7 @@ public class PlayerListener implements Listener {
             }
 
             if (isInvis) {
-                final var playerGame = Main.getInstance().getGameOfPlayer(player);
+                final var playerGame = BedWars.gameOf(player);
                 ArenaManager
                         .getInstance()
                         .get(playerGame.getName())
@@ -423,10 +421,10 @@ public class PlayerListener implements Listener {
     public void onEquipt(PlayerItemHeldEvent event) {
         final var player = event.getPlayer();
 
-        if (!Main.isPlayerInGame(player))
+        if (!BedWars.isPlayerInGame(player))
             return;
 
-        final var playerGame = Main.getInstance().getGameOfPlayer(player);
+        final var playerGame = BedWars.gameOf(player);
         ArenaManager
                 .getInstance()
                 .get(playerGame.getName())
@@ -439,7 +437,7 @@ public class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteractPlace(PlayerInteractEvent event) {
-        if (!Main.isPlayerInGame(event.getPlayer()))
+        if (!BedWars.isPlayerInGame(event.getPlayer()))
             return;
         if (event.isCancelled())
             return;
@@ -467,7 +465,7 @@ public class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteractPlaceOnEntity(PlayerInteractEntityEvent event) {
-        if (!Main.isPlayerInGame(event.getPlayer()))
+        if (!BedWars.isPlayerInGame(event.getPlayer()))
             return;
         Logger.trace("onInteractPlaceOnEntity");
         if (event.isCancelled()) {

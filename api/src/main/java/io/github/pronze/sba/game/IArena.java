@@ -5,9 +5,9 @@ import io.github.pronze.sba.game.tasks.BaseGameTask;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.GameStore;
-import org.screamingsandals.bedwars.game.ItemSpawner;
+import org.screamingsandals.bedwars.api.game.ItemSpawner;
 import io.github.pronze.sba.manager.ScoreboardManager;
 import org.screamingsandals.lib.npc.NPC;
 
@@ -30,12 +30,12 @@ public interface IArena {
     IGameStorage getStorage();
 
     /**
-     * Gets the Game instance that has been linked to this Arena.
+     * Gets the LocalGame instance that has been linked to this Arena.
      *
      * @return game object of this arena
      */
     @NotNull
-    Game getGame();
+    LocalGame getGame();
 
     /**
      * Gets the scoreboard manager that manages the scoreboard visuals for this arena.

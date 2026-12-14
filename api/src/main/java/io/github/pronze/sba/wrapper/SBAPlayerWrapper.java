@@ -1,5 +1,6 @@
 package io.github.pronze.sba.wrapper;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import com.google.common.base.Strings;
 import io.github.pronze.sba.AddonAPI;
 import io.github.pronze.sba.MessageKeys;
@@ -7,7 +8,6 @@ import io.github.pronze.sba.Permissions;
 import io.github.pronze.sba.data.ToggleableSetting;
 import lombok.Getter;
 import lombok.Setter;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.spectator.Component;
 import org.bukkit.Bukkit;
@@ -48,8 +48,8 @@ public class SBAPlayerWrapper extends org.screamingsandals.lib.player.Extendable
         if (shoutCooldown == 0) {
             //sendMessage(message);
             Collection<? extends Player> receivers = Bukkit.getOnlinePlayers();
-            if(Main.isPlayerInGame(as(Player.class)))
-                receivers=Main.getInstance().getGameOfPlayer(as(Player.class)).getConnectedPlayers();
+            if(BedWars.isPlayerInGame(as(Player.class)))
+                receivers=BedWars.players(BedWars.gameOf(getInstance()));
             receivers.forEach(receiver->Players.wrapPlayer(receiver).sendMessage(message));
             if (getInstance().hasPermission(Permissions.SHOUT_BYPASS.getKey()) || getDefaultShoutCoolDownTime() == 0) {
                 return;
@@ -77,18 +77,8 @@ public class SBAPlayerWrapper extends org.screamingsandals.lib.player.Extendable
     }
 
     public int getXP() {
-        var statistic = Main
-                .getPlayerStatisticsManager()
-                .getStatistic(this.getInstance());
-
-        if (statistic == null) {
-            statistic = Main.getPlayerStatisticsManager().loadStatistic(getUuid());
-            if (statistic != null) {
-                return statistic.getScore();
-            }
-            return 1;
-        }
-        return statistic.getScore();
+        var stats = BedWars.statistics(getInstance());
+        return stats == null ? 1 : stats.getScore();
     }
 
     public int getLevel() {

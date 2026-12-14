@@ -11,8 +11,6 @@ import io.github.pronze.sba.fix.MagmaFix;
 import io.github.pronze.sba.fix.MohistFix;
 import io.github.pronze.sba.fix.PerWorldPluginFix;
 import io.github.pronze.sba.fix.ViaVersionFix;
-import io.github.pronze.sba.fix.WoolFix;
-import io.github.pronze.sba.fix.SLib203Fix;
 import io.github.pronze.sba.game.ArenaManager;
 import io.github.pronze.sba.game.IGameStorage;
 import io.github.pronze.sba.game.tasks.GameTaskManager;
@@ -48,11 +46,9 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.BedwarsAPI;
-import org.screamingsandals.bedwars.api.game.Game;
-import org.screamingsandals.bedwars.lib.bstats.bukkit.Metrics;
-import org.screamingsandals.bedwars.lib.sgui.listeners.InventoryListener;
+import org.screamingsandals.bedwars.api.game.LocalGame;
+import org.screamingsandals.bedwars.lib.ext.bstats.bukkit.Metrics;
 import org.screamingsandals.lib.event.EventManager;
 import org.screamingsandals.lib.healthindicator.HealthIndicatorManager2;
 import org.screamingsandals.lib.hologram.HologramManager;
@@ -79,9 +75,7 @@ import static io.github.pronze.sba.utils.MessageUtils.showErrorMessage;
 
 @Plugin(id = "SBA", authors = { "pronze",
         "boiscljo" }, loadTime = Plugin.LoadTime.POSTWORLD, version = VersionInfo.VERSION)
-@PluginDependencies(platform = PlatformType.BUKKIT, dependencies = {
-        "BedWars"
-}, softDependencies = { "PlaceholderAPI", "ViaVersion", "Citizens", "Vulcan", "PerWorldPlugins" })
+@PluginDependencies(platform = PlatformType.BUKKIT, dependencies = {}, softDependencies = { "BedWars", "ScreamingBedWars", "PlaceholderAPI", "ViaVersion", "Citizens", "Vulcan", "PerWorldPlugins" })
 @Init(services = {
         Logger.class,
         PacketMapper.class,
@@ -128,7 +122,6 @@ import static io.github.pronze.sba.utils.MessageUtils.showErrorMessage;
 public class SBA implements AddonAPI {
 
     private static SBA instance;
-    public static boolean sbw_0_2_30;
     private List<BaseFix> fixs;
     public CitizensFix citizensFix;
 
@@ -157,20 +150,21 @@ public class SBA implements AddonAPI {
     public void enable() {
         instance = this;
 
-        if (Main.getVersionNumber() < 109) {
-            // showErrorMessage("Minecraft server is running versions below 1.9.4, please
-            // upgrade!");
-            // Bukkit.getServer().getPluginManager().disablePlugin(getPluginInstance());
-            // return;
+        var bedWars = getBedwarsPlugin();
+        if (bedWars == null || !bedWars.isEnabled() || !bedWars.getDescription().getVersion().startsWith("0.3.")
+                || BedwarsAPI.getInstance() == null) {
+            broken = true;
+            cachedPluginInstance.getLogger().severe("SBA requires an enabled Screaming BedWars 0.3.x plugin.");
+            Bukkit.getPluginManager().disablePlugin(cachedPluginInstance);
+            return;
         }
+
         fixs = new ArrayList<>();
         fixs.add(BungeecordNPC.getInstance());
         fixs.add(new MohistFix());
         fixs.add(new ViaVersionFix());
         fixs.add(new MagmaFix());
         fixs.add(new PerWorldPluginFix());
-        fixs.add(new WoolFix());
-        fixs.add(new SLib203Fix());
         fixs.add(citizensFix = new CitizensFix());
 
         for (BaseFix fix : fixs) {
@@ -188,26 +182,8 @@ public class SBA implements AddonAPI {
     @OnPostEnable
     public void postEnable() {
 
-        if (Bukkit.getServer().getServicesManager().getRegistration(BedwarsAPI.class) == null) {
-            showErrorMessage("Could not find Screaming-BedWars plugin!, make sure " +
-                    "you have the right one installed, and it's enabled properly!");
-            Bukkit.getServer().getPluginManager().disablePlugin(getPluginInstance());
-            return;
-        } else {
-            Logger.info("SBA initialized using Bedwars {}", BedwarsAPI.getInstance().getPluginVersion());
-            if (!BedwarsAPI.getInstance().getPluginVersion().startsWith("0.2")
-                    && !BedwarsAPI.getInstance().getPluginVersion().startsWith("0.3")) {
-                Logger.warn("SBA was tested mainly with BedWars 0.2.x/0.3.x, found {}",
-                        BedwarsAPI.getInstance().getPluginVersion());
-            }
-            if (!List.of("0.2.29", "0.2.30", "0.2.31",
-                    "0.2.31", "0.2.32", "0.2.32.1").stream()
-                    .anyMatch(BedwarsAPI.getInstance().getPluginVersion()::equals)) {
-                Logger.warn(
-                        "SBA hasn't been tested on this version of Bedwars. If you encounter bugs, use version 0.2.29 to 0.2.32.1. ");
-            }
-            sbw_0_2_30 = Integer.parseInt(BedwarsAPI.getInstance().getPluginVersion().split("[.-]")[2]) >= 30;
-        }
+        if (broken) return;
+        Logger.info("SBA initialized using BedWars {}", BedwarsAPI.getInstance().getPluginVersion());
         for (BaseFix fix : fixs) {
             fix.fix(SBAConfig.getInstance());
             if (fix.IsProblematic())
@@ -217,7 +193,6 @@ public class SBA implements AddonAPI {
             }
         }
         if (!broken) {
-            InventoryListener.init(cachedPluginInstance);
 
             if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
                 Logger.trace("Registering SBAExpansion...");
@@ -233,7 +208,7 @@ public class SBA implements AddonAPI {
 
         HologramManager
                 .setPreferDisplayEntities(
-                        Main.getConfigurator().config.getBoolean("prefer-1-19-4-display-entities", true));
+                        SBA.bedWarsConfig().getBoolean("prefer-1-19-4-display-entities", true));
 
         Logger.setMode(Level.WARNING);
         if (!broken) {
@@ -309,7 +284,7 @@ public class SBA implements AddonAPI {
     }
 
     @Override
-    public Optional<IGameStorage> getGameStorage(Game game) {
+    public Optional<IGameStorage> getGameStorage(LocalGame game) {
         return ArenaManager.getInstance().getGameStorage(game.getName());
     }
 
@@ -367,6 +342,22 @@ public class SBA implements AddonAPI {
     @Override
     public JavaPlugin getJavaPlugin() {
         return instance.cachedPluginInstance;
+    }
+
+    private static org.bukkit.configuration.file.YamlConfiguration bedWarsConfig;
+
+    public static org.bukkit.configuration.file.YamlConfiguration bedWarsConfig() {
+        if (bedWarsConfig == null) {
+            var file = new java.io.File(getBedwarsPlugin().getDataFolder(), "config.yml");
+            bedWarsConfig = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+        }
+        return bedWarsConfig;
+    }
+
+    public static org.bukkit.inventory.ItemStack bedWarsItem(String key, String fallback) {
+        var name = bedWarsConfig().getString("items." + key, fallback);
+        var material = org.bukkit.Material.matchMaterial(name);
+        return new org.bukkit.inventory.ItemStack(material == null ? org.bukkit.Material.valueOf(fallback) : material);
     }
 
     public static org.bukkit.plugin.Plugin getBedwarsPlugin() {

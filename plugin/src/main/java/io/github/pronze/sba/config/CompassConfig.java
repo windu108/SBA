@@ -7,8 +7,7 @@ package io.github.pronze.sba.config;
 //
 //import org.bukkit.Material;
 //import org.bukkit.plugin.java.JavaPlugin;
-//import org.screamingsandals.bedwars.Main;
-//import org.screamingsandals.lib.item.Item;
+////import org.screamingsandals.lib.item.Item;
 //import org.screamingsandals.lib.item.builder.ItemFactory;
 //import org.screamingsandals.lib.plugin.ServiceManager;
 //import org.screamingsandals.lib.utils.annotations.Service;

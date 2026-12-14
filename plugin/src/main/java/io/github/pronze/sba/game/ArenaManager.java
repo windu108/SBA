@@ -4,7 +4,7 @@ import io.github.pronze.sba.manager.IArenaManager;
 import io.github.pronze.sba.utils.Logger;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.lib.plugin.ServiceManager;
 import org.screamingsandals.lib.utils.annotations.Service;
 
@@ -28,7 +28,7 @@ public class ArenaManager implements IArenaManager {
     }
 
     @Override
-    public IArena createArena(@NotNull Game game) {
+    public IArena createArena(@NotNull LocalGame game) {
         final var gameName = game.getName();
         if (arenaMap.containsKey(gameName)) {
             throw new UnsupportedOperationException("Arena: " + gameName + " already exists!");
@@ -40,7 +40,7 @@ public class ArenaManager implements IArenaManager {
     }
 
     @Override
-    public void removeArena(@NotNull Game game) {
+    public void removeArena(@NotNull LocalGame game) {
         Logger.trace("Removing arena for game: {}", game.getName());
         arenaMap.remove(game.getName());
     }

@@ -1,13 +1,15 @@
 package io.github.pronze.sba.utils.citizens;
 
+import io.github.pronze.sba.SBA;
+import io.github.pronze.sba.bedwars.BedWars;
 import java.util.function.BiConsumer;
 
-import org.apache.commons.lang.StringUtils;
+import io.github.pronze.sba.game.StoreType;
+import io.github.pronze.sba.utils.ShopUtil;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.game.Game;
-import org.screamingsandals.bedwars.game.GameStore;
+import org.screamingsandals.bedwars.api.game.LocalGame;
+import org.screamingsandals.bedwars.api.game.GameStore;
 import org.screamingsandals.simpleinventories.inventory.Price;
 
 import io.github.pronze.sba.inventories.SBAStoreInventoryV2;
@@ -36,7 +38,7 @@ public class GatherBlocks implements FakeDeathTrait.AiGoal {
         if(fakeDeathTrait.blockPlace()==null) return false;
         if (fakeDeathTrait.blockPlace().isInNeedOfBlock()) {
             Player aiPlayer = (Player) this.fakeDeathTrait.getNPC().getEntity();
-            Game g = Main.getInstance().getGameOfPlayer(aiPlayer);
+            LocalGame g = BedWars.gameOf(aiPlayer);
             if (gsTarget == null) {
                 distance = Double.MAX_VALUE;
                 gsTarget = null;
@@ -44,12 +46,12 @@ public class GatherBlocks implements FakeDeathTrait.AiGoal {
                 if (g != null) {
                     for (var storeapi : g.getGameStores()) {
                         GameStore store = (GameStore) storeapi;
-                        var distanceToShop = store.getStoreLocation().distance(aiPlayer.getLocation());
+                        var distanceToShop = store.getStoreLocation().as(org.bukkit.Location.class).distance(aiPlayer.getLocation());
                         if (distanceToShop < distance) {
                             iterateShop(aiPlayer, store, (p, i) -> {
-                                var potentialItemSpawnerType = Main.getSpawnerType(p.getCurrency());
+                                var potentialItemSpawnerType = BedWars.getSpawnerType(p.getCurrency());
                                 if (potentialItemSpawnerType != null) {
-                                    if (aiPlayer.getInventory().containsAtLeast(potentialItemSpawnerType.getStack(),
+                                    if (aiPlayer.getInventory().containsAtLeast(potentialItemSpawnerType.getItem().as(ItemStack.class),
                                             p.getAmount())) {
 
                                         var is = i.as(ItemStack.class);
@@ -94,15 +96,15 @@ public class GatherBlocks implements FakeDeathTrait.AiGoal {
         // TODO Auto-generated method stub
 
         Player aiPlayer = (Player) this.fakeDeathTrait.getNPC().getEntity();
-        var distanceToShop = gsTarget.getStoreLocation().distance(aiPlayer.getLocation());
+        var distanceToShop = gsTarget.getStoreLocation().as(org.bukkit.Location.class).distance(aiPlayer.getLocation());
         if (distanceToShop > 3) {
-            this.fakeDeathTrait.getNPC().getNavigator().setTarget(gsTarget.getStoreLocation());
+            this.fakeDeathTrait.getNPC().getNavigator().setTarget(gsTarget.getStoreLocation().as(org.bukkit.Location.class));
             Logger.trace("NPC {} moving towards store",fakeDeathTrait.getNPC().getName());
 
         } else {
-            var potentialItemSpawnerType = Main.getSpawnerType(tr.getP().getCurrency());
+            var potentialItemSpawnerType = BedWars.getSpawnerType(tr.getP().getCurrency());
             if (potentialItemSpawnerType != null) {
-                var toRemove = potentialItemSpawnerType.getStack(tr.getP().getAmount());
+                var toRemove = potentialItemSpawnerType.getItem(tr.getP().getAmount()).as(ItemStack.class);
 
                 aiPlayer.getInventory().remove(toRemove);
                 aiPlayer.getInventory().addItem(tr.getIs());
@@ -122,7 +124,7 @@ public class GatherBlocks implements FakeDeathTrait.AiGoal {
 
     public void iterateShop(Player aiPlayer, GameStore gs,
             BiConsumer<Price, org.screamingsandals.lib.item.ItemStack> consumer) {
-        if (gs.getShopFile() == null || !StringUtils.containsIgnoreCase(gs.getShopFile(), "upgrade")) {
+        if (ShopUtil.storeType(gs) == StoreType.NORMAL) {
             var storeInv = SBAStoreInventoryV2.getInstance().iterate(gs);
             if (storeInv != null) {
                 // storeInv.openInventory(SBA.getInstance().getPlayerWrapper(aiPlayer));

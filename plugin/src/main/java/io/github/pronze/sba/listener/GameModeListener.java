@@ -1,5 +1,6 @@
 package io.github.pronze.sba.listener;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,26 +31,21 @@ import org.screamingsandals.lib.tasker.DefaultThreads;
 import org.screamingsandals.lib.utils.Pair;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
-import org.screamingsandals.lib.utils.reflect.Reflect;
 import org.screamingsandals.lib.spectator.Color;
 import org.screamingsandals.lib.spectator.Component;
 
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.game.GameCreator;
-import org.screamingsandals.bedwars.commands.AdminCommand;
 import org.screamingsandals.lib.hologram.Hologram;
 import org.screamingsandals.lib.hologram.HologramManager;
 import org.screamingsandals.lib.tasker.Tasker;
 import org.screamingsandals.lib.tasker.TaskerTime;
-import org.screamingsandals.bedwars.game.Game;
-import org.screamingsandals.bedwars.game.GameStore;
-import org.screamingsandals.bedwars.game.ItemSpawner;
+import org.screamingsandals.bedwars.api.game.LocalGame;
+import org.screamingsandals.bedwars.api.game.GameStore;
+import org.screamingsandals.bedwars.api.game.ItemSpawner;
 import org.screamingsandals.lib.npc.NPC;
 
 @Service
 public class GameModeListener implements Listener {
 
-    HashMap<String, GameCreator> creators;
     HashMap<String, VisualRunnable> bkRun = new HashMap<>();
 
     @OnPostEnable
@@ -57,11 +53,6 @@ public class GameModeListener implements Listener {
         if(SBA.isBroken())return;
         SBA.getInstance().registerListener(this);
 
-        for (var cmd : Main.getCommands().values()) {
-            if (cmd instanceof AdminCommand) {
-                creators = ((AdminCommand) cmd).gc;
-            }
-        }
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -106,14 +97,16 @@ public class GameModeListener implements Listener {
                 new BukkitRunnable() {
                     @Override
                     public void run() {
+                        var game = BedWars.getGame(arenaName);
+                        boolean editing = game != null && game.isInEditMode();
                         if (action.equals("save")) {
-                            if (!creators.containsKey(arenaName) && bkRun.containsKey(arenaName)) {
+                            if (!editing && bkRun.containsKey(arenaName)) {
                                 Logger.trace("Arena " + arenaName + " saved");
                                 Optional.of(bkRun.remove(arenaName)).ifPresent(r -> r.cancel());
                             }
                         }
                         if (action.equals("edit") || action.equals("add")) {
-                            if (creators.containsKey(arenaName) && !bkRun.containsKey(arenaName)) {
+                            if (editing && !bkRun.containsKey(arenaName)) {
                                 Logger.trace("Arena " + arenaName + " is now in edit mode ");
                                 startHolograms(arenaName);
                             }
@@ -126,7 +119,7 @@ public class GameModeListener implements Listener {
 
     private void startHolograms(String arenaName) {
         var runnable = new VisualRunnable();
-        runnable.setArena(creators.get(arenaName));
+        runnable.game = BedWars.getGame(arenaName);
         runnable.runTaskTimer(SBA.getPluginInstance(), 20, 20);
         bkRun.put(arenaName, runnable);
     }
@@ -149,16 +142,7 @@ public class GameModeListener implements Listener {
 
         Map<ItemSpawner, Hologram> holograms = new HashMap<>();
         Map<GameStore, NPC> npcs = new HashMap<>();
-        Map<String, GameStore> villagerStores;
-        // GameCreator gameCreator;
-        Game game;
-
-        public void setArena(GameCreator gameCreator) {
-            // this.gameCreator = gameCreator;
-
-            game = gameCreator.getGame();
-            villagerStores = (Map<String, GameStore>) Reflect.getField(gameCreator, "villagerstores");
-        }
+        LocalGame game;
 
         public void playerMoved(@NotNull Player player) {
             npcs.values().forEach(n -> n.removeViewer(Players.wrapPlayer(player)));
@@ -205,26 +189,28 @@ public class GameModeListener implements Listener {
         public void run() {
             // holograms.values().forEach(Hologram::destroy);
             // holograms.clear();
-            for (var store : villagerStores.values()) {
+            for (var store : game.getGameStores()) {
                 if (!npcs.containsKey(store)) {
-                    npcs.put(store, addNpcAt(store.getStoreLocation(),
+                    npcs.put(store, addNpcAt(store.getStoreLocation().as(Location.class),
                             store.getShopCustomName() != null ? store.getShopCustomName()
                                     : store.getShopFile()));
                 }
             }
-            for (var spawners : game.getSpawners()) {
+            for (var spawners : game.getItemSpawners()) {
                 if (!holograms.containsKey(spawners)) {
+                    var type = spawners.getItemSpawnerType().toSpawnerType(game);
+                    if (type == null) continue;
                     var hologram = HologramManager
-                            .hologram(Objects.requireNonNull(org.screamingsandals.lib.world.Location.fromPlatform(spawners.getLocation().clone())));
+                            .hologram(Objects.requireNonNull(org.screamingsandals.lib.world.Location.fromPlatform(spawners.getLocation().as(Location.class).clone())));
                     hologram.show();
 
                     for (Player p : Bukkit.getOnlinePlayers()) {
-                        if (spawners.getLocation().getWorld() == p.getWorld()) {
+                        if (spawners.getLocation().as(Location.class).getWorld() == p.getWorld()) {
                             hologram.addViewer(Players.wrapPlayer(p));
                         }
                     }
 
-                    hologram.item(Objects.requireNonNull(ItemStackFactory.build(spawners.getItemSpawnerType().getStack())))
+                    hologram.item(Objects.requireNonNull(ItemStackFactory.build(type.getItem().as(org.bukkit.inventory.ItemStack.class))))
                             .itemPosition(Hologram.ItemPosition.BELOW)
                             .rotationMode(Hologram.RotationMode.Y)
                             .rotationTime(Pair.of(1, TaskerTime.TICKS))
@@ -235,14 +221,14 @@ public class GameModeListener implements Listener {
             }
             var keys = holograms.keySet().stream().collect(Collectors.toList());
             for (ItemSpawner itemSpawner : keys) {
-                if (!game.getSpawners().contains(itemSpawner)) {
+                if (!game.getItemSpawners().contains(itemSpawner)) {
                     holograms.get(itemSpawner).destroy();
                     holograms.remove(itemSpawner);
                 }
             }
             var keysNpc = npcs.keySet().stream().collect(Collectors.toList());
             for (GameStore store : keysNpc) {
-                if (!villagerStores.values().contains(store)) {
+                if (!game.getGameStores().contains(store)) {
                     npcs.get(store).destroy();
                     npcs.remove(store);
                 }

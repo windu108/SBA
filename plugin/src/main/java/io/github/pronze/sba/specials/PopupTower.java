@@ -1,5 +1,8 @@
 package io.github.pronze.sba.specials;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
+import org.screamingsandals.bedwars.api.types.server.LocationHolder;
 import io.github.pronze.sba.utils.Logger;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -10,12 +13,9 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Directional;
-import org.bukkit.util.Vector;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.RunningTeam;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.GameStatus;
-import org.screamingsandals.bedwars.utils.Sounds;
+import io.github.pronze.sba.bedwars.Sounds;
 import org.screamingsandals.lib.tasker.DefaultThreads;
 import org.screamingsandals.lib.tasker.Tasker;
 import org.screamingsandals.lib.tasker.TaskerTime;
@@ -39,7 +39,7 @@ public class PopupTower {
 
     private final static List<BlockFace> pillarSides = List.of(BlockFace.NORTH, BlockFace.EAST, BlockFace.WEST, BlockFace.SOUTH);
 
-    private final Game game;
+    private final LocalGame game;
     private final Material material;
     private final byte legacyData;
     private final Location centerPoint;
@@ -49,9 +49,9 @@ public class PopupTower {
     private List<Location> targetBlocks;
 
     public void createTower() {
-        targetBlocks = game.getRunningTeams()
+        targetBlocks = game.getActiveTeams()
                 .stream()
-                .map(RunningTeam::getTargetBlock)
+                .map(BedWars::target)
                 .collect(Collectors.toList());
 
         final var bottomRel = this.centerPoint.getBlock().getRelative(placementFace.getOppositeFace(), 2).getRelative(BlockFace.UP);
@@ -158,13 +158,13 @@ public class PopupTower {
         for (int i = 0; i < length; i++) {
             lastLoc = lastLoc.getBlock().getRelative(face).getLocation();
             final Block ladder = lastLoc.getBlock();
-            if (!isLocationSafe(lastLoc) || !game.isLocationInArena(lastLoc)) {
+            if (!isLocationSafe(lastLoc) || !game.isLocationInArena(LocationHolder.of(lastLoc))) {
                 continue;
             }
             ladder.setType(Material.LADDER, false);
-            game.getRegion().removeBlockBuiltDuringGame(lastLoc);
-            game.getRegion().addBuiltDuringGame(lastLoc);
-            if (!Main.isLegacy()) {
+            game.getRegion().removeBuiltDuringGame(LocationHolder.of(lastLoc));
+            game.getRegion().addBuiltDuringGame(LocationHolder.of(lastLoc));
+            if (!BedWars.isLegacy()) {
                 BlockData blockData = ladder.getBlockData();
                 if (blockData instanceof Directional) {
                     ((Directional) blockData).setFacing(ladderFace);
@@ -173,32 +173,32 @@ public class PopupTower {
             } else {
                 Reflect.getMethod(ladder, "setData", byte.class).invoke(faceToByte.get(ladderFace));
             }
-            Sounds.playSound(loc, "BLOCK_STONE_PLACE", Sounds.BLOCK_STONE_BREAK, 1, 1);
+            Sounds.playSound(loc, "BLOCK_STONE_PLACE", org.bukkit.Sound.BLOCK_STONE_BREAK, 1, 1);
         }
     }
 
     public void placeBlock(Location loc, Material mat, byte legacyData) {
-        if (!isLocationSafe(loc) || !game.isLocationInArena(loc)) {
+        if (!isLocationSafe(loc) || !game.isLocationInArena(LocationHolder.of(loc))) {
             return;
         }
         if (game.getStatus() != GameStatus.RUNNING) {
             return;
         }
-        game.getRegion().removeBlockBuiltDuringGame(loc);
+        game.getRegion().removeBuiltDuringGame(LocationHolder.of(loc));
         loc.getBlock().setType(mat);
 
-        if (Main.isLegacy() && legacyData != 0) {
+        if (BedWars.isLegacy() && legacyData != 0) {
             var block = loc.getBlock();
             Reflect.getMethod(block, "setData", byte.class).invoke(legacyData);
         }
 
-        game.getRegion().addBuiltDuringGame(loc);
-        Sounds.playSound(loc, "BLOCK_STONE_PLACE", Sounds.BLOCK_STONE_BREAK, 1, 1);
+        game.getRegion().addBuiltDuringGame(LocationHolder.of(loc));
+        Sounds.playSound(loc, "BLOCK_STONE_PLACE", org.bukkit.Sound.BLOCK_STONE_BREAK, 1, 1);
     }
 
     public boolean isLocationSafe(Location location) {
         final var locBlock = location.getBlock();
-        return !SpawnerProtection.getInstance().isProtected(game, location) && (locBlock.getType() == Material.AIR || Main.isBreakableBlock(location.getBlock().getType()) || game.getRegion().isBlockAddedDuringGame(location)) && !isTargetBlockNear(targetBlocks, location) && !isEntranceLocation(location);
+        return !SpawnerProtection.getInstance().isProtected(game, location) && (locBlock.getType() == Material.AIR || BedWarsRuntime.isBreakableBlock(location.getBlock().getType()) || game.isBlockAddedDuringGame(LocationHolder.of(location))) && !isTargetBlockNear(targetBlocks, location) && !isEntranceLocation(location);
     }
 
     public boolean isEntranceLocation(Location toCheck) {

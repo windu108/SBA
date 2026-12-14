@@ -1,5 +1,6 @@
 package io.github.pronze.sba.inventories;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -7,7 +8,6 @@ import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
@@ -15,18 +15,18 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 import io.github.pronze.sba.SBA;
 
 public class PlayerTrackerInventory implements InventoryHolder {
 
-    private Game game;
+    private LocalGame game;
     private Consumer<Player> targetSelector;
     private List<Player> displayed;
     private String title;
 
-    public PlayerTrackerInventory(Game game, String title, Consumer<Player> targetSelector) {
+    public PlayerTrackerInventory(LocalGame game, String title, Consumer<Player> targetSelector) {
         this.game = game;
         this.title = title;
         this.targetSelector = targetSelector;
@@ -67,7 +67,7 @@ public class PlayerTrackerInventory implements InventoryHolder {
             mat = Material.matchMaterial("SKULL_ITEM");
         }
         if (game != null)
-            displayed = new ArrayList<>(game.getConnectedPlayers());
+            displayed = new ArrayList<>(BedWars.players(game));
         else
             displayed = new ArrayList<>(Bukkit.getOnlinePlayers());
 

@@ -1,10 +1,10 @@
 package io.github.pronze.sba.visuals;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
-import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.game.tasks.GeneratorTask;
 import io.github.pronze.sba.lib.lang.LanguageService;
-import io.github.pronze.sba.utils.DateUtils;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -13,11 +13,9 @@ import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Team.Option;
 import org.bukkit.scoreboard.Team.OptionStatus;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.RunningTeam;
 import org.screamingsandals.bedwars.api.Team;
-import org.screamingsandals.bedwars.game.Game;
-import org.screamingsandals.bedwars.game.TeamColor;
+import org.screamingsandals.bedwars.api.game.LocalGame;
+import io.github.pronze.sba.bedwars.TeamColor;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.game.Arena;
 
@@ -29,7 +27,7 @@ import io.github.pronze.lib.pronzelib.scoreboards.ScoreboardManager;
 import java.util.*;
 
 public class GameScoreboardManager implements io.github.pronze.sba.manager.ScoreboardManager {
-    private final Game game;
+    private final LocalGame game;
     private final Arena arena;
     private final Map<UUID, Scoreboard> scoreboardMap = new HashMap<>();
     private final List<String> scoreboard_lines = new ArrayList<>();
@@ -37,7 +35,7 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
 
     public GameScoreboardManager(Arena arena) {
         this.arena = arena;
-        game = (Game) Main.getInstance().getGameByName(arena.getGame().getName());
+        game = BedWars.getGame(arena.getGame().getName());
 
         if (game.countAvailableTeams() >= 5) {
             scoreboard_lines.addAll(LanguageService
@@ -51,7 +49,7 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
                     .toStringList());
         }
         if (SBAConfig.getInstance().getBoolean("game-scoreboard.enabled", true))
-            game.getConnectedPlayers().forEach(this::createScoreboard);
+            BedWars.players(game).forEach(this::createScoreboard);
     }
 
     public Optional<Scoreboard> getScoreboard(@NotNull UUID playerUUID) {
@@ -82,7 +80,7 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
 
         final var holder = scoreboard.getHolder().of(player);
         if (holder != null) {
-            Tasker.run(DefaultThreads.GLOBAL_THREAD, () -> game.getRunningTeams().forEach(team -> {
+            Tasker.run(DefaultThreads.GLOBAL_THREAD, () -> game.getActiveTeams().forEach(team -> {
                 if (!holder.hasTeamEntry(team.getName())) {
                     holder.addTeam(team.getName(), TeamColor.fromApiColor(team.getColor()).chatColor);
                 }
@@ -96,7 +94,7 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
                     //1.8.8
                 }
 
-                team.getConnectedPlayers()
+                BedWars.players(team)
                         .forEach(teamPlayer -> {
                             if (!scoreboardTeam.hasEntry(teamPlayer.getName())) {
                                 scoreboardTeam.addEntry(teamPlayer.getName());
@@ -138,18 +136,9 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
         }
 
         final var playerData = optionalPlayerData.get();
-        final var playerTeam = game.getTeamOfPlayer(player);
-        var statistic = Main.getPlayerStatisticsManager().getStatistic(player);
-
-        if (statistic == null) {
-            Main.getInstance().getStatisticsManager().loadStatistic(player.getUniqueId());
-            statistic = Main.getPlayerStatisticsManager().getStatistic(player);
-            if (statistic == null) {
-                return List.of();
-            }
-        }
-
-        final var totalKills = String.valueOf(statistic.getKills());
+        final var playerTeam = game.getTeamOfPlayer(BedWars.player(player));
+        var statistic = BedWars.statistics(player);
+        final var totalKills = String.valueOf(statistic == null ? 0 : statistic.getKills());
         final var currentKills = String.valueOf(playerData.getKills());
         final var finalKills = String.valueOf(playerData.getFinalKills());
         final var currentDeaths = String.valueOf(playerData.getDeaths());
@@ -187,8 +176,8 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
                             .replace("%totalkills%", totalKills)
                             .replace("%finalkills%", finalKills)
                             .replace("%kills%", currentKills)
-                            .replace("%time%", game.getFormattedTimeLeft())
-                            .replace("%formattime%", game.getFormattedTimeLeft())
+                            .replace("%time%", BedWarsRuntime.timeLeft(game))
+                            .replace("%formattime%", BedWarsRuntime.timeLeft(game))
                             .replace("%game%", game.getName())
                             .replace("%team_bed_status%", teamStatus == null ? "" : teamStatus)
                             .replace("%tier_task%", generatorTask.getNextTierName())
@@ -201,20 +190,20 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
         return lines;
     }
 
-    private String getTeamBedStatus(RunningTeam team) {
-        return team.isDead() ? SBAConfig.getInstance().node("team-status", "target-destroyed").getString("§c\u2717")
+    private String getTeamBedStatus(Team team) {
+        return !team.getTarget().isValid() ? SBAConfig.getInstance().node("team-status", "target-destroyed").getString("§c\u2717")
                 : SBAConfig.getInstance().node("team-status", "target-exists").getString("§a\u2713");
     }
 
-    private String getTeamStatusFormat(RunningTeam team) {
+    private String activeTeamStatus(Team team) {
         String alive = SBAConfig.getInstance().teamStatus().alive();
 
         String destroyed = SBAConfig.getInstance().teamStatus().destroyed();
 
         String eliminated = SBAConfig.getInstance().teamStatus().eliminated();
 
-        String status = team.isTargetBlockExists() ? alive
-                : (team.getConnectedPlayers().size() > 0) ? destroyed : eliminated;
+        String status = team.getTarget().isValid() ? alive
+                : (team.countConnectedPlayers() > 0) ? destroyed : eliminated;
 
         String formattedTeam = TeamColor
                 .valueOf(team.getColor().name()).chatColor
@@ -225,7 +214,7 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
                 .replace("%bed_status%", getTeamBedStatus(team))
                 .replace("%color%", formattedTeam)
                 .replace("%team%", ChatColor.WHITE + team.getName() + ":");
-        int teamSize = team.getConnectedPlayers().size();
+        int teamSize = team.countConnectedPlayers();
         status = status.replace("%players%", ChatColor.GREEN.toString() + teamSize);
 
         return status;
@@ -233,10 +222,10 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
 
     private String getTeamStatusFormat(Team team) {
         return game
-                .getRunningTeams()
+                .getActiveTeams()
                 .stream()
                 .filter(t -> t.getName().equalsIgnoreCase(team.getName()))
-                .map(this::getTeamStatusFormat)
+                .map(this::activeTeamStatus)
                 .findAny()
                 .orElseGet(() -> {
                     final var destroyed = SBAConfig

@@ -1,5 +1,6 @@
 package io.github.pronze.sba.service;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.events.SBASpawnerTierUpgradeEvent;
@@ -9,17 +10,14 @@ import io.github.pronze.sba.game.RotatingGenerator;
 import io.github.pronze.sba.utils.Logger;
 import lombok.Getter;
 
-import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.screamingsandals.bedwars.api.events.BedwarsGameStartedEvent;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.events.GameStartedEvent;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.ItemSpawner;
 import org.screamingsandals.lib.plugin.ServiceManager;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
-import org.screamingsandals.lib.utils.reflect.Reflect;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -61,6 +59,7 @@ public class DynamicSpawnerLimiterService implements Listener {
     public void onPostEnable() {
         if(SBA.isBroken())return;
         SBA.getInstance().registerListener(this);
+        GameStartedEvent.handle(SBA.getPluginInstance(), this::onGameStart);
         load();
     }
 
@@ -87,8 +86,7 @@ public class DynamicSpawnerLimiterService implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onGameStart(BedwarsGameStartedEvent event) {
+    public void onGameStart(GameStartedEvent event) {
         final var game = event.getGame();
         setAccordingly(game, false);
     }
@@ -98,9 +96,9 @@ public class DynamicSpawnerLimiterService implements Listener {
         setAccordingly(event.getGame(), true);
     }
 
-    public int getStartingTier(Game game, ItemSpawner spawner)
+    public int getStartingTier(LocalGame game, ItemSpawner spawner)
     {
-        var material = spawner.getItemSpawnerType().getName().toLowerCase();
+        var material = spawner.getItemSpawnerType().configKey().toLowerCase();
         if (limiters.containsKey(material)) {
             var limiter = limiters.get(material);
             if (limiter.containsKey(0))
@@ -108,11 +106,9 @@ public class DynamicSpawnerLimiterService implements Listener {
         }
         return 1;
     }
-    private int getTier(Game game, ItemSpawner spawner) {
-        final var arena = ArenaManager
-                .getInstance()
-                .get(game.getName())
-                .orElseThrow();
+    private int getTier(LocalGame game, ItemSpawner spawner) {
+        var arena = ArenaManager.getInstance().get(game.getName()).orElse(null);
+        if (arena == null) return getStartingTier(game, spawner);
 
         var rotating = ((Arena) arena).getRotatingGenerators().stream()
                 .map(iRotatingGenerator -> (RotatingGenerator) iRotatingGenerator)
@@ -124,18 +120,18 @@ public class DynamicSpawnerLimiterService implements Listener {
             return 1;
     }
 
-    public void setAccordingly(Game game, boolean isUpgraded) {
+    public void setAccordingly(LocalGame game, boolean isUpgraded) {
         for (var spawner : game.getItemSpawners()) {
             if (spawner.getItemSpawnerType() == null) {
                 // Spawners with no valid type should be skipped
                 continue;
             }
-            var material = spawner.getItemSpawnerType().getName().toLowerCase();
+            var material = spawner.getItemSpawnerType().configKey().toLowerCase();
             if (limiters.containsKey(material)) {
                 var limiter = limiters.get(material);
                 var tier = getTier(game, spawner);
                 if (limiter.containsKey(tier))
-                    Reflect.setField(spawner, "maxSpawnedResources", limiter.get(tier));
+                    BedWarsRuntime.setLimit(spawner, limiter.get(tier));
             }
         }
     }

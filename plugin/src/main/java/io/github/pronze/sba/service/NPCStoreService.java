@@ -1,21 +1,18 @@
 package io.github.pronze.sba.service;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.game.ArenaManager;
-import io.github.pronze.sba.inventories.GamesInventory;
 import io.github.pronze.sba.utils.Logger;
 import lombok.Getter;
 import lombok.SneakyThrows;
 import org.screamingsandals.lib.spectator.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.events.BedwarsOpenShopEvent;
-import org.screamingsandals.bedwars.game.GameStore;
+import org.screamingsandals.bedwars.api.game.GameStore;
 import org.screamingsandals.lib.event.EventManager;
 import org.screamingsandals.lib.npc.NPCManager;
 import org.screamingsandals.lib.npc.event.NPCInteractEvent;
@@ -97,13 +94,13 @@ public class NPCStoreService implements Listener {
                 }
 
                 private void npcClick(net.citizensnpcs.api.npc.NPC npc, final Player player) {
-                        if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+                        if (!BedWars.isPlayerInGame(player)) {
                                 return;
                         }
                         if (!SBAConfig.getInstance().replaceStoreWithCitizen()) {
                                 return;
                         }
-                        final var game = Main.getInstance().getGameOfPlayer(player);
+                        final var game = BedWars.gameOf(player);
                         ArenaManager
                                         .getInstance()
                                         .getArenaMap()
@@ -118,15 +115,7 @@ public class NPCStoreService implements Listener {
                                                                 store = (GameStore) i.getKey();
                                                 }
 
-                                                BedwarsOpenShopEvent openShopEvent = new BedwarsOpenShopEvent(game,
-                                                                player, store, null);
-
-                                                new BukkitRunnable() {
-                                                        public void run() {
-                                                                Bukkit.getServer().getPluginManager()
-                                                                                .callEvent(openShopEvent);
-                                                        }
-                                                }.runTask(SBA.getPluginInstance());
+                                                BedWarsRuntime.openShop(game, player, store);
                                         });
                 }
 
@@ -149,12 +138,12 @@ public class NPCStoreService implements Listener {
                 // return;
                 // }
                 final var player = event.player().as(Player.class);
-                if (!Main.getInstance().isPlayerPlayingAnyGame(player)) {
+                if (!BedWars.isPlayerInGame(player)) {
                         return;
                 }
                 Logger.trace("Clicked NPC with click type: {}", event.interactType().name());
 
-                final var game = Main.getInstance().getGameOfPlayer(player);
+                final var game = BedWars.gameOf(player);
                 final var npc = event.visual();
 
                 ArenaManager
@@ -171,14 +160,7 @@ public class NPCStoreService implements Listener {
                                                         store = (GameStore) i.getKey();
                                         }
 
-                                        BedwarsOpenShopEvent openShopEvent = new BedwarsOpenShopEvent(game,
-                                                        player, store, null);
-
-                                        new BukkitRunnable() {
-                                                public void run() {
-                                                        Bukkit.getServer().getPluginManager().callEvent(openShopEvent);
-                                                }
-                                        }.runTask(SBA.getPluginInstance());
+                                        BedWarsRuntime.openShop(game, player, store);
 
                                 });
         }

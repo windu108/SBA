@@ -1,29 +1,21 @@
 package io.github.pronze.sba.service;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.config.SBAConfig.AIConfig;
-import io.github.pronze.sba.game.ArenaManager;
-import io.github.pronze.sba.inventories.GamesInventory;
 import io.github.pronze.sba.utils.Logger;
 import io.github.pronze.sba.utils.citizens.BedwarsBlockPlace;
 import io.github.pronze.sba.utils.citizens.BridgePillarTrait;
 import io.github.pronze.sba.utils.citizens.FakeDeathTrait;
 import io.github.pronze.sba.utils.citizens.Strategy;
 import lombok.Getter;
-import lombok.SneakyThrows;
 import net.citizensnpcs.api.CitizensAPI;
-import net.citizensnpcs.api.ai.AttackStrategy;
-import net.citizensnpcs.api.ai.Navigator;
-import net.citizensnpcs.api.ai.StuckAction;
 import net.citizensnpcs.api.event.DespawnReason;
 import net.citizensnpcs.api.npc.MemoryNPCDataStore;
 import net.citizensnpcs.api.npc.NPC;
 import net.citizensnpcs.api.npc.NPCRegistry;
-import net.citizensnpcs.trait.GameModeTrait;
 import net.citizensnpcs.trait.SkinTrait;
-import org.screamingsandals.lib.spectator.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -31,12 +23,10 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
-import org.bukkit.event.EventException;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.event.entity.EntityDamageByBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -45,17 +35,10 @@ import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredListener;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.events.BedwarsOpenShopEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsPlayerJoinEvent;
-import org.screamingsandals.bedwars.api.events.BedwarsPlayerLeaveEvent;
-import org.screamingsandals.bedwars.api.game.Game;
-import org.screamingsandals.bedwars.game.GameStore;
-import org.screamingsandals.lib.event.EventManager;
+
+import org.screamingsandals.bedwars.api.events.PlayerLeaveEvent;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.lib.npc.NPCManager;
-import org.screamingsandals.lib.npc.event.NPCInteractEvent;
-import org.screamingsandals.lib.plugin.ServiceManager;
 import org.screamingsandals.lib.tasker.DefaultThreads;
 import org.screamingsandals.lib.tasker.Tasker;
 import org.screamingsandals.lib.tasker.TaskerTime;
@@ -64,17 +47,14 @@ import org.screamingsandals.lib.utils.annotations.ServiceDependencies;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
 import org.screamingsandals.lib.utils.annotations.methods.OnPreDisable;
 import org.screamingsandals.lib.utils.reflect.Reflect;
-import org.screamingsandals.lib.npc.skin.NPCSkin;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Collectors;
 
 @Service
 @ServiceDependencies(dependsOn = {
@@ -95,6 +75,7 @@ public class AIService implements Listener {
         private static AIService instance;
 
         NPCRegistryWrapper registry;
+        private boolean eventsRegistered;
 
         @Getter
         AIConfig settings;
@@ -117,6 +98,12 @@ public class AIService implements Listener {
                         if (registry == null) {
                                 registry = new NPCRegistryWrapper();
                                 SBA.getInstance().registerListener(this);
+                                if (!eventsRegistered) {
+                                        PlayerLeaveEvent.handle(SBA.getPluginInstance(), this::onPlayerLeave);
+                                        PlayerLeaveEvent.handle(SBA.getPluginInstance(), this::onBedWarsPlayerLeave);
+                                        org.screamingsandals.bedwars.api.events.PlayerJoinEvent.handle(SBA.getPluginInstance(), this::onBedWarsPlayerJoin);
+                                        eventsRegistered = true;
+                                }
                         }
 
                 }
@@ -222,20 +209,20 @@ public class AIService implements Listener {
                 }*/
         }
 
-        @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
-        public void onPlayerLeave(BedwarsPlayerLeaveEvent event) {
+        public void onPlayerLeave(PlayerLeaveEvent event) {
+                if (registry == null) return;
                 var game = event.getGame();
                 Tasker.run(DefaultThreads.GLOBAL_THREAD, () -> {
                         boolean allAI = true;
-                        for (Player p : game.getConnectedPlayers()) {
+                        for (Player p : BedWars.players(game)) {
                                 if (!isNPC(p)) {
                                         allAI = false;
                                         break;
                                 }
                         }
                         if (allAI) {
-                                for (Player p : new ArrayList<>(game.getConnectedPlayers())) {
-                                        game.leaveFromGame(p);
+                                for (Player p : new ArrayList<>(BedWars.players(game))) {
+                                        game.leaveFromGame(BedWars.player(p));
                                         getNPC(p).destroy();
                                 }
                         }
@@ -291,12 +278,12 @@ public class AIService implements Listener {
                 var npc = event.getNPC();
                 if (npc.getEntity() instanceof Player) {
                         Player player = npc.getOrAddTrait(FakeDeathTrait.class).getPlayerObject();
-                        if (Main.getInstance().isPlayerPlayingAnyGame(player)) {
+                        if (BedWars.isPlayerInGame(player)) {
                                 if (event.getReason() == DespawnReason.DEATH) {
                                         Logger.trace("NPC HAD DEATH, leaving game to prevent issues");
 
-                                        Game g = Main.getInstance().getGameOfPlayer(player);
-                                        g.leaveFromGame(player);
+                                        LocalGame g = BedWars.gameOf(player);
+                                        g.leaveFromGame(BedWars.player(player));
                                         try {
                                                 npc.destroy();
                                         } catch (Exception e) {
@@ -313,16 +300,14 @@ public class AIService implements Listener {
                 }
         }
 
-        @EventHandler
-        public void onBedWarsPlayerLeave(BedwarsPlayerLeaveEvent e) {
-                if (isNPC(e.getPlayer()))
-                        getNPC(e.getPlayer()).destroy();
+        public void onBedWarsPlayerLeave(PlayerLeaveEvent e) {
+                if (isNPC(e.getPlayer().as(Player.class)))
+                        getNPC(e.getPlayer().as(Player.class)).destroy();
         }
 
-        @EventHandler
-        public void onBedWarsPlayerJoin(BedwarsPlayerJoinEvent e) {
-                if (isNPC(e.getPlayer())) {
-                        FakeDeathTrait fdt = getNPC(e.getPlayer()).getTraitNullable(FakeDeathTrait.class);
+        public void onBedWarsPlayerJoin(org.screamingsandals.bedwars.api.events.PlayerJoinEvent e) {
+                if (isNPC(e.getPlayer().as(Player.class))) {
+                        FakeDeathTrait fdt = getNPC(e.getPlayer().as(Player.class)).getTraitNullable(FakeDeathTrait.class);
                         fdt.joinBedwarsGame(e.getGame());
                 }
 
@@ -372,10 +357,10 @@ public class AIService implements Listener {
                 if (npc != null) {
                         npc.getNavigator().cancelNavigation();
                 }
-                manualDispatchEvent(pde, Main.getInstance());
+                manualDispatchEvent(pde, SBA.getBedwarsPlugin());
                 manualDispatchEvent(pde, SBA.getPluginInstance());
 
-                manualDispatchEvent(pre, Main.getInstance());
+                manualDispatchEvent(pre, SBA.getBedwarsPlugin());
                 manualDispatchEvent(pre, SBA.getPluginInstance());
         }
 

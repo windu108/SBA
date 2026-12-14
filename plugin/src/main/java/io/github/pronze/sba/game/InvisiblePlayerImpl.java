@@ -1,5 +1,6 @@
 package io.github.pronze.sba.game;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.utils.Logger;
 import io.github.pronze.sba.utils.SBAUtil;
@@ -16,7 +17,7 @@ import org.bukkit.scoreboard.NameTagVisibility;
 import org.bukkit.scoreboard.Team.Option;
 import org.bukkit.scoreboard.Team.OptionStatus;
 import org.screamingsandals.bedwars.api.game.GameStatus;
-import org.screamingsandals.bedwars.game.TeamColor;
+import io.github.pronze.sba.bedwars.TeamColor;
 import org.screamingsandals.lib.item.builder.ItemStackFactory;
 import org.screamingsandals.lib.packet.ClientboundSetEquipmentPacket;
 import org.screamingsandals.lib.player.Players;
@@ -25,7 +26,6 @@ import org.screamingsandals.lib.tasker.DefaultThreads;
 import org.screamingsandals.lib.tasker.Tasker;
 
 import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
 
 @Data
@@ -39,7 +39,7 @@ public class InvisiblePlayerImpl implements InvisiblePlayer {
     @Override
     public void vanish() {
         Logger.trace("InvisiblePlayerImpl.vanish{}", hiddenPlayer);
-        final var team = arena.getGame().getTeamOfPlayer(hiddenPlayer);
+        final var team = arena.getGame().getTeamOfPlayer(BedWars.player(hiddenPlayer));
         if (team == null) {
             return;
         }
@@ -51,7 +51,7 @@ public class InvisiblePlayerImpl implements InvisiblePlayer {
         final var invisTeamName = "i-" + team.getName();
 
         // hide nametag
-        arena.getGame().getConnectedPlayers().forEach(connectedPlayers -> {
+        BedWars.players(arena.getGame()).forEach(connectedPlayers -> {
             final var gameScoreboardManager = (GameScoreboardManager) arena.getScoreboardManager();
             final var maybeHolder = gameScoreboardManager.getScoreboard(connectedPlayers.getUniqueId());
             if (maybeHolder.isEmpty()) {
@@ -102,7 +102,7 @@ public class InvisiblePlayerImpl implements InvisiblePlayer {
                         || hiddenPlayer.getGameMode() == GameMode.ADVENTURE)
                 && hiddenPlayer.isOnline()
                 && hiddenPlayer.hasPotionEffect(PotionEffectType.INVISIBILITY)
-                && arena.getGame().getConnectedPlayers().contains(hiddenPlayer);
+                && BedWars.players(arena.getGame()).contains(hiddenPlayer);
     }
 
     private void showArmor() {
@@ -118,8 +118,7 @@ public class InvisiblePlayerImpl implements InvisiblePlayer {
             item = hiddenPlayer.getInventory().getItemInHand();
         }
         final var currentHand = item;
-        arena.getGame()
-                .getConnectedPlayers()
+        BedWars.players(arena.getGame())
                 .forEach(pl -> getEquipPacket(
                         convert(helmet),
                         convert(chestplate),
@@ -132,12 +131,11 @@ public class InvisiblePlayerImpl implements InvisiblePlayer {
     }
 
     private void hideArmor() {
-        var hiddenPlayerTeam = arena.getGame().getTeamOfPlayer(hiddenPlayer);
+        var hiddenPlayerTeam = arena.getGame().getTeamOfPlayer(BedWars.player(hiddenPlayer));
         final var airStack = ItemStackFactory.getAir();
-        arena.getGame()
-                .getConnectedPlayers()
+        BedWars.players(arena.getGame())
                 .stream()
-                .filter(pl -> !hiddenPlayerTeam.getConnectedPlayers().contains(pl))
+                .filter(pl -> !BedWars.players(hiddenPlayerTeam).contains(pl))
                 .forEach(pl -> {
                     ItemStack item;
                     try {
@@ -156,12 +154,11 @@ public class InvisiblePlayerImpl implements InvisiblePlayer {
     public void refresh() {
         // TODO Auto-generated method stub
         final var airStack = ItemStackFactory.getAir();
-        var hiddenPlayerTeam = arena.getGame().getTeamOfPlayer(hiddenPlayer);
+        var hiddenPlayerTeam = arena.getGame().getTeamOfPlayer(BedWars.player(hiddenPlayer));
         Tasker.run(DefaultThreads.GLOBAL_THREAD, () -> {
-            arena.getGame()
-                    .getConnectedPlayers()
+            BedWars.players(arena.getGame())
                     .stream()
-                    .filter(pl -> hiddenPlayerTeam == null || !hiddenPlayerTeam.getConnectedPlayers().contains(pl))
+                    .filter(pl -> hiddenPlayerTeam == null || !BedWars.players(hiddenPlayerTeam).contains(pl))
                     .forEach(pl -> {
                         ItemStack item;
                         try {
@@ -201,13 +198,13 @@ public class InvisiblePlayerImpl implements InvisiblePlayer {
 
     @Override
     public void showPlayer() {
-        final var team = arena.getGame().getTeamOfPlayer(hiddenPlayer);
+        final var team = arena.getGame().getTeamOfPlayer(BedWars.player(hiddenPlayer));
         if (team == null) {
             return;
         }
         final var invisTeamName = "i-" + team.getName();
         // show nametag
-        arena.getGame().getConnectedPlayers().forEach(connectedPlayers -> {
+        BedWars.players(arena.getGame()).forEach(connectedPlayers -> {
             final var gameScoreboardManager = (GameScoreboardManager) arena.getScoreboardManager();
             final var maybeHolder = gameScoreboardManager.getScoreboard(connectedPlayers.getUniqueId());
             if (maybeHolder.isEmpty()) {

@@ -5,7 +5,6 @@ import java.util.Map;
 
 import org.screamingsandals.bedwars.api.game.GameStore;
 
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import net.citizensnpcs.api.CitizensAPI;
 import net.citizensnpcs.api.npc.MemoryNPCDataStore;
@@ -13,13 +12,13 @@ import net.citizensnpcs.api.npc.NPC;
 import net.citizensnpcs.api.npc.NPCRegistry;
 
 @Getter
-@AllArgsConstructor class CitizensWrapper
-{
-    public CitizensWrapper()
-    {
-        citizenRegistry=CitizensAPI.createAnonymousNPCRegistry(new MemoryNPCDataStore());
-        citizensStores=new HashMap<>();
+class CitizensWrapper {
+    private final NPCRegistry citizenRegistry = CitizensAPI.createAnonymousNPCRegistry(new MemoryNPCDataStore());
+    private final Map<GameStore, NPC> citizensStores = new HashMap<>();
+
+    public void destroy() {
+        citizensStores.values().forEach(NPC::destroy);
+        citizensStores.clear();
+        citizenRegistry.deregisterAll();
     }
-    private NPCRegistry citizenRegistry;
-    private Map<org.screamingsandals.bedwars.api.game.GameStore, net.citizensnpcs.api.npc.NPC> citizensStores;
 }

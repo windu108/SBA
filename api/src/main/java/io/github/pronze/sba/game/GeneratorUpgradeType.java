@@ -1,13 +1,12 @@
 package io.github.pronze.sba.game;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 
 import javax.naming.NameNotFoundException;
 
 import org.bukkit.Material;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.game.ItemSpawnerType;
 
 /**
@@ -18,7 +17,7 @@ public class GeneratorUpgradeType {
    
     private Material material;
     public static ItemSpawnerType fromString(@NotNull String type) throws NameNotFoundException {
-        var spawnerType = Main.getSpawnerType(type.toLowerCase());
+        var spawnerType = BedWars.getSpawnerType(type.toLowerCase());
         if (spawnerType == null)
         {
             throw new NameNotFoundException("Cannot find a spawner with type ["+type+"], verify config");

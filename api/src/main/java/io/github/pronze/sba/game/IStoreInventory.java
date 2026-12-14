@@ -2,7 +2,7 @@ package io.github.pronze.sba.game;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.screamingsandals.bedwars.game.GameStore;
+import org.screamingsandals.bedwars.api.game.GameStore;
 import io.github.pronze.sba.wrapper.SBAPlayerWrapper;
 
 import java.io.File;

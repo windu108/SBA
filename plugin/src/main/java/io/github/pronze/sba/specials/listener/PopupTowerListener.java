@@ -1,7 +1,7 @@
 package io.github.pronze.sba.specials.listener;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.SBA;
-import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.specials.PopupTower;
 import io.github.pronze.sba.specials.SpawnerProtection;
 import io.github.pronze.sba.utils.SBAUtil;
@@ -12,19 +12,17 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.APIUtils;
-import org.screamingsandals.bedwars.api.events.BedwarsApplyPropertyToBoughtItem;
-import org.screamingsandals.bedwars.api.game.Game;
+import io.github.pronze.sba.bedwars.ItemTags;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.GameStatus;
-import org.screamingsandals.bedwars.game.GamePlayer;
-import org.screamingsandals.bedwars.game.TeamColor;
+import org.screamingsandals.bedwars.api.player.BWPlayer;
+import io.github.pronze.sba.bedwars.TeamColor;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
 
 @Service
 public class PopupTowerListener implements Listener {
-    private static final String POPUP_TOWER_PREFIX = "Module:PopupTower:";
+    private static final String POPUP_TOWER_PREFIX = "popuptower";
 
     @OnPostEnable
     public void onPostEnable() {
@@ -33,27 +31,18 @@ public class PopupTowerListener implements Listener {
     }
 
     @EventHandler
-    public void onTowerRegistration(BedwarsApplyPropertyToBoughtItem event) {
-        if (event.getPropertyName().equalsIgnoreCase("PopupTower")) {
-            ItemStack stack = event.getStack();
-            APIUtils.hashIntoInvisibleString(stack, applyProperty(event));
-        }
-    }
-
-    @EventHandler
     public void onPopupTowerUse(PlayerInteractEvent event) {
         final var player = event.getPlayer();
-        if (!Main.isPlayerInGame(player)) {
+        if (!BedWars.isPlayerInGame(player)) {
             return;
         }
 
-        GamePlayer gamePlayer = Main.getPlayerGameProfile(player);
-        Game game = gamePlayer.getGame();
+        BWPlayer gamePlayer = BedWars.player(player);
+        LocalGame game = gamePlayer.getGame();
         if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
-            if (game.getStatus() == GameStatus.RUNNING && !gamePlayer.isSpectator && event.getItem() != null) {
+            if (game.getStatus() == GameStatus.RUNNING && !gamePlayer.isSpectator() && event.getItem() != null) {
                 ItemStack stack = event.getItem();
-                String unhidden = APIUtils.unhashFromInvisibleStringStartsWith(stack, POPUP_TOWER_PREFIX);
-                if (unhidden != null) {
+                if (ItemTags.has(stack, POPUP_TOWER_PREFIX)) {
                     event.setCancelled(true);
                     if (stack.getAmount() > 1) {
                         stack.setAmount(stack.getAmount() - 1);
@@ -69,13 +58,13 @@ public class PopupTowerListener implements Listener {
                         }
                     }
                     player.updateInventory();
-                    final var team = game.getTeamOfPlayer(player);
+                    final var team = game.getTeamOfPlayer(BedWars.player(player));
                     final var playerFace = SBAUtil.yawToFace(player.getLocation().getYaw(), false);
                     final var wool =  TeamColor.fromApiColor(team.getColor()).getWool();
                     PopupTower tower = new PopupTower(
                             game,
                             wool.getType(),
-                            Main.isLegacy() ? wool.getData().getData() : 0,
+                            BedWars.isLegacy() ? wool.getData().getData() : 0,
                             player.getLocation().getBlock().getRelative(playerFace).getRelative(BlockFace.DOWN)
                                     .getLocation(),
                             playerFace);
@@ -87,8 +76,4 @@ public class PopupTowerListener implements Listener {
         }
     }
 
-    // TODO: configurable properties
-    private String applyProperty(BedwarsApplyPropertyToBoughtItem event) {
-        return POPUP_TOWER_PREFIX;
-    }
 }

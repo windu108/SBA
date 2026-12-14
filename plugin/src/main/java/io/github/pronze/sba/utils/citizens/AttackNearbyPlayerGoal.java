@@ -1,11 +1,11 @@
 package io.github.pronze.sba.utils.citizens;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import org.bukkit.GameMode;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 import io.github.pronze.sba.utils.citizens.FakeDeathTrait.AiGoal;
 
@@ -38,13 +38,13 @@ public class AttackNearbyPlayerGoal implements FakeDeathTrait.AiGoal {
                 Player possibleTarget = (Player) entity;
                 if (possibleTarget.getGameMode() != GameMode.SURVIVAL)
                     continue;
-                Game targetGame = Main.getInstance().getGameOfPlayer(possibleTarget);
+                LocalGame targetGame = BedWars.gameOf(possibleTarget);
                 if (targetGame == null)
                     continue;
-                var targetTeam = targetGame.getTeamOfPlayer(possibleTarget);
+                var targetTeam = targetGame.getTeamOfPlayer(BedWars.player(possibleTarget));
                 if (targetTeam == null)
                     continue;
-                var ourTeam = targetGame.getTeamOfPlayer((Player) this.fakeDeathTrait.getNPC().getEntity());
+                var ourTeam = targetGame.getTeamOfPlayer(BedWars.player((Player) this.fakeDeathTrait.getNPC().getEntity()));
                 if (ourTeam == null)
                     continue;
                 if (!ourTeam.getName().equals(targetTeam.getName())) {
@@ -58,23 +58,23 @@ public class AttackNearbyPlayerGoal implements FakeDeathTrait.AiGoal {
             }
         }
         Player aiPlayer = (Player) this.fakeDeathTrait.getNPC().getEntity();
-        Game g = Main.getInstance().getGameOfPlayer(aiPlayer);
+        LocalGame g = BedWars.gameOf(aiPlayer);
         if (g != null && target == null) {
-            var team = g.getTeamOfPlayer(aiPlayer);
+            var team = g.getTeamOfPlayer(BedWars.player(aiPlayer));
             if (team != null) {
-                Block targetBlock = team.getTargetBlock().getBlock();
+                Block targetBlock = BedWars.target(team).getBlock();
                 for (Entity entity : targetBlock.getWorld().getNearbyEntities(targetBlock.getLocation(), range,range,range)) {
                     if (entity instanceof Player && !entity.equals(this.fakeDeathTrait.getNPC().getEntity())) {
                         Player possibleTarget = (Player) entity;
                         if (possibleTarget.getGameMode() != GameMode.SURVIVAL)
                             continue;
-                        Game targetGame = Main.getInstance().getGameOfPlayer(possibleTarget);
+                        LocalGame targetGame = BedWars.gameOf(possibleTarget);
                         if (targetGame == null)
                             continue;
-                        var targetTeam = targetGame.getTeamOfPlayer(possibleTarget);
+                        var targetTeam = targetGame.getTeamOfPlayer(BedWars.player(possibleTarget));
                         if (targetTeam == null)
                             continue;
-                        var ourTeam = targetGame.getTeamOfPlayer((Player) this.fakeDeathTrait.getNPC().getEntity());
+                        var ourTeam = targetGame.getTeamOfPlayer(BedWars.player((Player) this.fakeDeathTrait.getNPC().getEntity()));
                         if (ourTeam == null)
                             continue;
                         if (!ourTeam.getName().equals(targetTeam.getName())) {

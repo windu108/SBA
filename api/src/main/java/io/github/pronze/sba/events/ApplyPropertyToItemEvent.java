@@ -6,8 +6,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 import org.bukkit.inventory.ItemStack;
-import org.screamingsandals.bedwars.api.game.Game;
-import org.screamingsandals.bedwars.lib.sgui.utils.MapReader;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 import java.util.Map;
 
@@ -15,11 +14,10 @@ import java.util.Map;
 @Getter
 public class ApplyPropertyToItemEvent extends Event {
     private static final HandlerList handlers = new HandlerList();
-    private final Game game;
+    private final LocalGame game;
     private final Player player;
     private final ItemStack stack;
     private final Map<String, Object> properties;
-    private final MapReader reader;
     private String price = null;
 
     public static HandlerList getHandlerList() {
@@ -30,14 +28,10 @@ public class ApplyPropertyToItemEvent extends Event {
         price = st;
     }
 
-    public MapReader getReader() {
-        return reader;
-    }
-
     /**
      * @return
      */
-    public Game getGame() {
+    public LocalGame getGame() {
         return this.game;
     }
 

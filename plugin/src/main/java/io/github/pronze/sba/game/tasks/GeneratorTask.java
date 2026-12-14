@@ -1,5 +1,7 @@
 package io.github.pronze.sba.game.tasks;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.events.SBASpawnerTierUpgradeEvent;
@@ -9,7 +11,6 @@ import io.github.pronze.sba.utils.Logger;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
-import org.bukkit.Material;
 import org.screamingsandals.lib.player.Players;
 
 import java.util.regex.Pattern;
@@ -46,33 +47,16 @@ public class GeneratorTask extends BaseGameTask {
                         var upgradeType = GeneratorUpgradeType.fromString(tierName.substring(0, tierName.indexOf("-")));
                         tierName = getNextTierName();
 
-                        String matName = null;
-                        Material type = null;
-
-                        type = upgradeType.getMaterial();
-                        matName = upgradeType.getColor().toString() + upgradeType.getItemName();
-
-                        // check to see if the spawners exist
-                        var emptyQuery = game.getItemSpawners()
-                                .stream()
-                                .filter(itemSpawner -> itemSpawner.getItemSpawnerType() != null && itemSpawner.getItemSpawnerType().getMaterial() == upgradeType
-                                        .getMaterial())
-                                .findAny()
-                                .isEmpty();
-
-                        if (emptyQuery) {
-                            type = null;
-                        } else {
-                            game.getItemSpawners().forEach(itemSpawner -> {
-                                if (itemSpawner.getItemSpawnerType() != null && itemSpawner.getItemSpawnerType().getMaterial() == upgradeType.getMaterial()) {
-                                    itemSpawner.addToCurrentLevel(multiplier);
-                                }
-                            });
-                            Material finalType = type;
+                        var matName = upgradeType.getName();
+                        var spawners = game.getItemSpawners().stream()
+                                .filter(spawner -> spawner.getItemSpawnerType().configKey()
+                                        .equalsIgnoreCase(upgradeType.getConfigKey()))
+                                .toList();
+                        if (!spawners.isEmpty()) {
+                            spawners.forEach(spawner -> spawner.addToCurrentLevel(multiplier));
                             arena.getRotatingGenerators().stream()
                                     .map(generator -> (RotatingGenerator) generator)
-                                    .filter(generator -> generator.getItemSpawner().getItemSpawnerType()
-                                            .getMaterial() == finalType)
+                                    .filter(generator -> spawners.contains(generator.getItemSpawner()))
                                     .forEach(generator -> {
                                         final var event = new SBASpawnerTierUpgradeEvent(game, generator);
                                         Bukkit.getServer().getPluginManager().callEvent(event);
@@ -82,14 +66,13 @@ public class GeneratorTask extends BaseGameTask {
                                         generator.setTierLevel(generator.getTierLevel() + 1);
                                     });
 
-                            if (showUpgradeMessage && finalType != null) {
+                            if (showUpgradeMessage) {
                                 LanguageService
                                         .getInstance()
                                         .get(MessageKeys.GENERATOR_UPGRADE_MESSAGE)
                                         .replace("%MatName%", matName)
                                         .replace("%tier%", tierName)
-                                        .send(game
-                                                .getConnectedPlayers()
+                                        .send(BedWars.players(game)
                                                 .stream()
                                                 .map(Players::wrapPlayer)
                                                 .toArray(org.screamingsandals.lib.player.Player[]::new));
@@ -109,9 +92,9 @@ public class GeneratorTask extends BaseGameTask {
 
     public String getTimeLeftForNextEvent() {
         if (nextEvent == GameTierEvent.GAME_END) {
-            return ((org.screamingsandals.bedwars.game.Game) game).getFormattedTimeLeft();
+            return BedWarsRuntime.timeLeft(game);
         } else {
-            return ((org.screamingsandals.bedwars.game.Game) game).getFormattedTimeLeft(nextEvent.getTime() - elapsedTime);
+            return BedWarsRuntime.formatTime(nextEvent.getTime() - elapsedTime);
         }
     }
 
@@ -127,7 +110,7 @@ public class GeneratorTask extends BaseGameTask {
                 var upgradeType = GeneratorUpgradeType.fromString(tierName.substring(0, tierName.indexOf("-")));
                 Pattern STRIP_COLOR_PATTERN = Pattern
                         .compile("(?i)" + String.valueOf(ChatColor.COLOR_CHAR) + "[0-9A-FK-ORX]");
-                tierName = STRIP_COLOR_PATTERN.matcher(upgradeType.getItemName()).replaceAll("") +"-"+ tierName.split("-")[1];
+                tierName = STRIP_COLOR_PATTERN.matcher(upgradeType.getName()).replaceAll("") +"-"+ tierName.split("-")[1];
                 return tierName;
             } catch (NameNotFoundException e) {
                 Logger.warn("{}", e);

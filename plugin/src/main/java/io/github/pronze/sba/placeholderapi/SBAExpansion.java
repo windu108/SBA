@@ -1,5 +1,6 @@
 package io.github.pronze.sba.placeholderapi;
 
+import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.game.ArenaManager;
 import io.github.pronze.sba.game.tasks.GeneratorTask;
@@ -10,8 +11,7 @@ import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 
 public class SBAExpansion extends PlaceholderExpansion {
     @Override
@@ -87,8 +87,9 @@ public class SBAExpansion extends PlaceholderExpansion {
             }
         } else if (identifiers[0].equalsIgnoreCase("game")) {
             if (identifiers.length < 2) return identifier;
-            final Game game = identifiers.length == 2 ? Main.getInstance().getGameOfPlayer(player)
-                    : Main.getInstance().getGameByName(identifiers[1]);
+            final LocalGame game = identifiers.length == 2 ? BedWars.gameOf(player)
+                    : BedWars.getGame(identifiers[1]);
+            if (game == null) return "N/A";
             int offset = identifiers.length == 2 ? 1 : 2;
 
             var arena = ArenaManager.getInstance().get(game.getName());
@@ -108,11 +109,13 @@ public class SBAExpansion extends PlaceholderExpansion {
                         else
                             return "N/A";
                 case "teams":
-                    return Integer.toString(game.countRunningTeams());
+                    return Integer.toString(game.countActiveTeams());
                 case "players":
                     return Integer.toString(game.countConnectedPlayers());
                 case "time":
-                    return Integer.toString(game.getArenaTime().time);
+                    return Integer.toString(game.getConfigurationContainer().getOrDefault(
+                            org.screamingsandals.bedwars.api.config.GameConfigurationContainer.ARENA_TIME,
+                            org.screamingsandals.bedwars.api.ArenaTime.WORLD).time);
                 case "gametime":
                     return Integer.toString(game.getGameTime());
                 case "minplayers":
@@ -121,10 +124,11 @@ public class SBAExpansion extends PlaceholderExpansion {
                     return Integer.toString(game.getMaxPlayers());
             }
         } else if (identifiers[0].equalsIgnoreCase("team")) {
-            final Game game = Main.getInstance().getGameOfPlayer(player);
+            final LocalGame game = BedWars.gameOf(player);
+            if (game == null || identifiers.length < 3) return "N/A";
             final var gameStorage = ArenaManager.getInstance().getGameStorage(game.getName());
-            var team = game.getTeamOfPlayer(player);
-            if (gameStorage == null)
+            var team = game.getTeamOfPlayer(BedWars.player(player));
+            if (gameStorage.isEmpty() || team == null)
                 return identifier;
             switch (identifiers[1]) {
                 case "enchant":

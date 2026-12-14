@@ -1,5 +1,7 @@
 package io.github.pronze.sba.commands;
 
+import io.github.pronze.sba.bedwars.BedWarsRuntime;
+import io.github.pronze.sba.bedwars.BedWars;
 import cloud.commandframework.annotations.Argument;
 import cloud.commandframework.annotations.CommandDescription;
 import cloud.commandframework.annotations.CommandMethod;
@@ -14,15 +16,12 @@ import io.leangen.geantyref.TypeToken;
 import org.screamingsandals.lib.player.Players;
 import org.screamingsandals.lib.spectator.Component;
 import org.screamingsandals.lib.spectator.Color;
-import org.screamingsandals.bedwars.api.game.Game;
+import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.Main;
-import org.screamingsandals.bedwars.api.events.BedwarsOpenShopEvent;
 import org.screamingsandals.bedwars.api.game.GameStatus;
 import org.screamingsandals.bedwars.api.game.GameStore;
 import org.screamingsandals.lib.npc.NPC;
@@ -77,7 +76,7 @@ public class SBACommand {
                         .filter(name -> s == null || name.toLowerCase().startsWith(s.toLowerCase()))
                         .collect(Collectors.toList()));
         CommandManager.getInstance().getManager().getParserRegistry().registerSuggestionProvider("maps",
-                (ctx, s) -> Main.getGameNames().stream()
+                (ctx, s) -> BedWars.getGameNames().stream()
                         .filter(name -> s == null || name.toLowerCase().startsWith(s.toLowerCase()))
                         .collect(Collectors.toList()));
         CommandManager.getInstance().getAnnotationParser().parse(this);
@@ -99,12 +98,12 @@ public class SBACommand {
         };
     }
 
-    private List<Game> getConfiguredGamesForMode(String mode) {
-        var games = new ArrayList<Game>();
-        Main.getGameNames().forEach(gameName -> {
+    private List<LocalGame> getConfiguredGamesForMode(String mode) {
+        var games = new ArrayList<LocalGame>();
+        BedWars.getGameNames().forEach(gameName -> {
             var tags = SBAConfig.getInstance().getStringList("map-tags." + gameName);
             if (tags.stream().map(this::canonicalQueueMode).anyMatch(mode::equals)) {
-                var game = Main.getInstance().getGameByName(gameName);
+                var game = BedWars.getGame(gameName);
                 if (game != null) {
                     games.add(game);
                 }
@@ -113,9 +112,9 @@ public class SBACommand {
         return games;
     }
 
-    private List<Game> getFallbackGamesForMode(String mode) {
-        return Main.getGameNames().stream()
-                .map(Main::getGame)
+    private List<LocalGame> getFallbackGamesForMode(String mode) {
+        return BedWars.getGameNames().stream()
+                .map(BedWars::getGame)
                 .filter(Objects::nonNull)
                 .filter(game -> {
                     var teams = game.getAvailableTeams();
@@ -159,19 +158,19 @@ public class SBACommand {
         var random = new Random();
 
         var waitingWithPlayers = waitingGames.stream()
-                .filter(game -> game.getConnectedPlayers().size() > 0)
+                .filter(game -> game.countConnectedPlayers() > 0)
                 .collect(Collectors.toCollection(ArrayList::new));
 
         if (!waitingWithPlayers.isEmpty()) {
-            waitingWithPlayers.sort(Comparator.comparingInt((Game g) -> g.getConnectedPlayers().size())
+            waitingWithPlayers.sort(Comparator.comparingInt((LocalGame g) -> g.countConnectedPlayers())
                     .reversed()
                     .thenComparing(g -> random.nextInt()));
-            waitingWithPlayers.get(0).joinToGame(player);
+            waitingWithPlayers.get(0).joinToGame(BedWars.player(player));
             return;
         }
 
         Collections.shuffle(waitingGames, random);
-        waitingGames.get(0).joinToGame(player);
+        waitingGames.get(0).joinToGame(BedWars.player(player));
     }
 
     @CommandMethod("sba reload")
@@ -309,8 +308,8 @@ public class SBACommand {
                     .get(MessageKeys.GAMESINV_NO_MAPS)
                     .toComponent();
 
-            mapsTmp = Main.getGameNames().stream().filter(
-                    gname -> Main.getGame(gname).getAvailableTeams().stream()
+            mapsTmp = BedWars.getGameNames().stream().filter(
+                    gname -> BedWars.getGame(gname).getAvailableTeams().stream()
                             .allMatch(t -> t.getMaxPlayers() == ShopUtil.getIntFromMode(gameMode)))
                     .collect(Collectors.toList());
 
@@ -381,7 +380,7 @@ public class SBACommand {
                             final var row = new AtomicInteger(1);
                             maps
                                     .stream()
-                                    .map(mapName -> Pair.of(Main.getInstance().getGameByName(mapName), mapName))
+                                    .map(mapName -> Pair.of(BedWars.getGame(mapName), mapName))
                                     .forEach(game -> {
                                         if (game.getFirst() != null) {
                                             col.set(col.get() + 1);
@@ -483,7 +482,7 @@ public class SBACommand {
             return;
         }
 
-        var game = Main.getInstance().getGameByName(map);
+        var game = BedWars.getGame(map);
         if (game == null) {
             var message = LanguageService
                     .getInstance()
@@ -510,7 +509,7 @@ public class SBACommand {
     private void sbaGameStoreOpen(
             final @NotNull Player player,
             final @NotNull @Argument("shop") String storeName) {
-        final var game = Main.getInstance().getGameOfPlayer(player);
+        final var game = BedWars.gameOf(player);
         if (game != null) {
             GameStore store = null;
             for (var storeToCompare : game.getGameStores()) {
@@ -519,13 +518,7 @@ public class SBACommand {
                     store = storeToCompare;
             }
             if (store != null) {
-                BedwarsOpenShopEvent openShopEvent = new BedwarsOpenShopEvent(game,
-                        player, store, null);
-                new BukkitRunnable() {
-                    public void run() {
-                        Bukkit.getServer().getPluginManager().callEvent(openShopEvent);
-                    }
-                }.runTask(SBA.getPluginInstance());
+                BedWarsRuntime.openShop(game, player, store);
             }
         }
     }

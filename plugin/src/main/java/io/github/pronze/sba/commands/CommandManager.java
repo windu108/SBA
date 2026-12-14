@@ -67,10 +67,7 @@ public class CommandManager {
     }
     @OnEnable
     public void onEnable(JavaPlugin plugin) {
-        if(SBA.isBroken())return;
-        if (manager != null)
-            return;
-        if(SBA.isBroken())return;
+        if (SBA.isBroken() || manager != null) return;
         final Function<CommandTree<CommandSender>, CommandExecutionCoordinator<CommandSender>> executionCoordinatorFunction = CommandExecutionCoordinator
                 .simpleCoordinator();
         final Function<CommandSender, CommandSender> mapperFunction = Function.identity();
@@ -114,7 +111,8 @@ public class CommandManager {
                 CommandSender.class,
                 commandMetaFunction);
         annotationParser.parse(this);
-
+        // Each command service registers its suggestions and commands in @OnPostEnable.
+        // Parsing here as well bypasses the queue providers and registers commands twice.
     }
 
     @CommandMethod("sba help [query]")
@@ -122,7 +120,6 @@ public class CommandManager {
     private void commandHelp(
             final @NonNull CommandSender sender,
             final @Argument("query") @Greedy String query) {
-        sender.sendMessage("commandHelp");
         minecraftHelp.queryCommands(query == null ? "" : query, sender);
     }
 

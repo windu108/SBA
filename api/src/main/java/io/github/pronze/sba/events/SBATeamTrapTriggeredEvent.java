@@ -8,7 +8,7 @@ import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 import org.jetbrains.annotations.NotNull;
-import org.screamingsandals.bedwars.api.RunningTeam;
+import org.screamingsandals.bedwars.api.Team;
 
 @RequiredArgsConstructor
 @Getter
@@ -16,7 +16,7 @@ public class SBATeamTrapTriggeredEvent extends Event implements Cancellable {
     private static final HandlerList handlerList = new HandlerList();
 
     private final Player trapped;
-    private final RunningTeam team;
+    private final Team team;
     private final IArena arena;
     private boolean cancelled = false;
 
