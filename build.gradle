@@ -110,17 +110,27 @@ subprojects {
     dependencies {
         compileOnly 'org.jetbrains:annotations:23.0.0'
         compileOnly 'com.destroystokyo.paper:paper-api:' + PAPER_LEGACY_VERSION + '-R0.1-SNAPSHOT'
-        compileOnly 'org.screamingsandals.bedwars:BedWars:' + BEDWARS_VERSION
-        compileOnly 'org.screamingsandals.bedwars:BedWars-API:' + BEDWARS_VERSION
+        // Use the distributed plugin so ScreamingLib's relocated API types match the server.
+        def bedWarsJar = rootProject.file(findProperty('bedWarsJar') ?:
+                "../BedWars/plugin/bukkit/build/libs/BedWars-bukkit-${BEDWARS_VERSION}-dev.jar")
+        if (bedWarsJar.isFile()) {
+            compileOnly files(bedWarsJar)
+        } else if (hasProperty('bedWarsJar')) {
+            throw new GradleException("Missing BedWars plugin JAR: ${bedWarsJar}")
+        } else {
+            compileOnly "org.screamingsandals.bedwars:BedWars:${BEDWARS_VERSION}"
+        }
     }
 
     shadowJar {
-        minimize()
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        // ScreamingLib and SimpleInventories use identical JAR names for their
+        // core modules. Shadow needs to unpack both sets of dependencies.
+        filesMatching('*.jar') {
+            duplicatesStrategy = DuplicatesStrategy.INCLUDE
+        }
         relocate 'org.spongepowered.configurate', 'sba.c'
         relocate 'org.yaml.snakeyaml', 'sba.s'
-        relocate 'net.kyori.adventure.text', 'sba.k.a.t'
-        relocate 'net.kyori.adventure.platform', 'sba.k.a.p'
-        relocate 'net.kyori.adventure', 'sba.k.a'
         relocate 'net.kyori.examination', 'sba.k.e'
         relocate 'cloud.commandframework', 'sba.cl'
         relocate 'me.lucko.commodore', 'sba.co'
@@ -161,8 +171,8 @@ subprojects {
         options.encoding = 'UTF-8'
     }
     java {
-        sourceCompatibility = JavaVersion.VERSION_14
-        targetCompatibility = JavaVersion.VERSION_14
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
