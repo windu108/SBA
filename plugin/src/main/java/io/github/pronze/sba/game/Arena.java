@@ -56,8 +56,6 @@ public class Arena implements IArena {
     private final Map<UUID, String> displayNames;
     private final MatchResults results;
     private final List<BaseGameTask> gameTasks;
-    // private final List<NPC> storeNPCS;
-    // private final List<NPC> upgradeStoreNPCS;
     private final Map<GameStore, NPC> stores;
     private final GameScoreboardManager scoreboardManager;
     private final LocalGame game;
@@ -164,6 +162,8 @@ public class Arena implements IArena {
     }
 
     public void onGameStarted() {
+        // BedWars starts the actual spawners before firing GameStartedEvent.
+        GameStorage.initializeForges(game.getItemSpawners());
         // send game start message
         LanguageService
                 .getInstance()
@@ -196,7 +196,15 @@ public class Arena implements IArena {
                     });
         }
 
-        if (SBAConfig.getInstance().replaceStoreWithNpc()) {
+        if (SBAConfig.getInstance().node("animal-shopkeepers").getBoolean(true)) {
+            for (var store : game.getGameStores()) {
+                try {
+                    AnimalShopkeeper.forStore(store).spawn(game, store);
+                } catch (RuntimeException | LinkageError failure) {
+                    Logger.warn("Could not set up animal shopkeeper in {}: {}", game.getName(), failure);
+                }
+            }
+        } else if (SBAConfig.getInstance().replaceStoreWithNpc()) {
             try {
                 if (game.getGameStores().size() == 0) {
                     Logger.error(
@@ -425,7 +433,6 @@ public class Arena implements IArena {
 
         var dyn = DynamicSpawnerLimiterService.getInstance();
         generator.setTierLevel(dyn.getStartingTier(game, itemSpawner));
-        dyn.setAccordingly(game, false);
 
         rotatingGenerators.add(generator);
     }

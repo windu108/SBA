@@ -33,6 +33,8 @@ import org.screamingsandals.simpleinventories.inventory.PlayerItemInfo;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,10 +75,15 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
         efficiencyPrices.clear();
         knockbackPrices.clear();
         otherPrices.clear();
-        SBAConfig.getInstance().node("upgrades", "prices").childrenMap()
-                .forEach((key, val) -> {
-                    final var castedKey = ((String) key).toLowerCase();
-                    final var value = val.getInt(4);
+        // Price keys such as Prot-II can appear out of order after a config update.
+        SBAConfig.getInstance().node("upgrades", "prices").childrenMap().entrySet().stream()
+                .sorted(Comparator.comparingInt(entry -> {
+                    var key = entry.getKey().toString();
+                    return ShopUtil.romanNumerals.indexOf(key.substring(key.lastIndexOf('-') + 1).toUpperCase(Locale.ROOT));
+                }))
+                .forEach(entry -> {
+                    final var castedKey = entry.getKey().toString().toLowerCase(Locale.ROOT);
+                    final var value = entry.getValue().getInt(4);
                     if (castedKey.startsWith("sharpness")) {
                         sharpnessPrices.add(value);
                     } else if (castedKey.startsWith("prot")) {
@@ -129,8 +136,15 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
         if (team == null) return Map.entry(false, false);
         if (upgrade != null) {
             if (!upgrade.available()) {
-                messageOnFail.set(MessageKeys.GREATEST_ENCHANTMENT);
+                messageOnFail.set(upgrade.maxMessage());
                 return Map.entry(false, false);
+            }
+            if (upgrade.forge() != null) {
+                var forge = upgrade.forge();
+                boolean success = gameStorage instanceof GameStorage storage
+                        && storage.buyForge(team, game.getItemSpawners(), forge.types(), forge.increment(), upgrade.level(), forge.diamondForge());
+                if (!success) messageOnFail.set(MessageKeys.GREATEST_SPAWNER);
+                return Map.entry(success, false);
             }
             gameStorage.setEnchantLevel(team, upgrade.name(), upgrade.level());
             var notice = LanguageService.getInstance().get(upgrade.message())
@@ -163,6 +177,8 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
                 case "chestplate":
                 case "helmet":
                 case "leggings":
+                    // buyArmor already explains duplicate purchases and downgrades.
+                    messageOnFail.set(null);
                     return Map.entry(ShopUtil.buyArmor(player, newItem.get().getType(), gameStorage, game), false);
             }
 
@@ -234,7 +250,7 @@ public class SBAStoreInventoryV2 extends AbstractStoreInventory {
             case "forge" -> {
                 var types = data.node("type").childrenList().stream().map(node -> node.getString("")).toList();
                 if (!(gameStorage instanceof GameStorage storage) ||
-                        !storage.buyForge(team, game.getItemSpawners(), types,
+                        !storage.buyLegacyForge(team, game.getItemSpawners(), types,
                                 data.node("add-levels").getDouble(0.2), data.node("max-level").getDouble())) {
                     messageOnFail.set(MessageKeys.GREATEST_SPAWNER);
                     return Map.entry(false, false);

@@ -117,7 +117,7 @@ public class RotatingGenerator implements IRotatingGenerator {
 
                 for (String line : format) {
                     newLines.add(line
-                            .replace("%tier%", ShopUtil.romanNumerals.get(tierLevel))
+                            .replace("%tier%", tierLevel < ShopUtil.romanNumerals.size() ? ShopUtil.romanNumerals.get(tierLevel) : String.valueOf(tierLevel))
                             .replace("%material%", matName + "§6")
                             .replace("%seconds%", String.valueOf(time)));
                 }

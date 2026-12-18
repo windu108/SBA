@@ -11,54 +11,117 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 public class GameStorage implements IGameStorage {
     private final Map<Team, GameTeamData> teamDataMap = new HashMap<>();
-    private final Map<Team, Set<Double>> purchasedForges = new HashMap<>();
+    private final Map<UUID, PermanentArmor> purchasedArmor = new HashMap<>();
+    private final Map<Team, Integer> forgeLevels = new HashMap<>();
+    private final Map<Team, Set<Double>> legacyForges = new HashMap<>();
 
     public GameStorage(LocalGame game) {
         game.getActiveTeams().forEach(team -> teamDataMap.put(team, GameTeamData.of(team)));
     }
 
-    // BedWars 0.3 reports output per spawn as the level (normally 1 even before Forge I).
-    // A shop tier is independent of that output and of timed generator upgrades.
-    public boolean buyForge(Team team, List<? extends ItemSpawner> spawners,
-                            List<String> types, double increment, double tier) {
-        if (team == null || increment <= 0 || !Double.isFinite(increment)) return false;
-        var purchased = purchasedForges.computeIfAbsent(team, ignored -> new HashSet<>());
-        if (tier > 0 && purchased.contains(tier)) return false;
+    public PermanentArmor getPurchasedArmor(UUID player) {
+        return purchasedArmor.get(player);
+    }
 
+    public void setPurchasedArmor(UUID player, PermanentArmor armor) {
+        purchasedArmor.put(player, armor);
+    }
+
+    public int getForgeLevel(Team team) {
+        return forgeLevels.getOrDefault(team, 0);
+    }
+
+    // Live intervals, in ticks. Index zero is the base speed for a new match.
+    private static final Map<String, List<Integer>> FORGE_TICKS = Map.of(
+            "iron", List.of(40, 30, 20, 20),
+            "gold", List.of(280, 220, 180, 140));
+
+    public static void initializeForges(List<? extends ItemSpawner> spawners) {
+        for (var spawner : spawners) {
+            var resource = spawner.getItemSpawnerType();
+            if (resource == null) continue;
+            var speeds = FORGE_TICKS.get(resource.configKey().toLowerCase(Locale.ROOT));
+            if (speeds != null) spawner.setIntervalTicks(speeds.get(0));
+        }
+    }
+
+    public boolean buyForge(Team team, List<? extends ItemSpawner> spawners,
+                            List<String> types, double increment, int tier, boolean diamondForge) {
+        if (tier != getForgeLevel(team) + 1 || !upgradeGenerators(team, spawners, types, increment, tier, diamondForge)) return false;
+        forgeLevels.put(team, tier);
+        return true;
+    }
+
+    // Custom shops can still use individual buttons with nonconsecutive max-level values.
+    public boolean buyLegacyForge(Team team, List<? extends ItemSpawner> spawners,
+                                  List<String> types, double increment, double maxLevel) {
+        var purchased = legacyForges.computeIfAbsent(team, ignored -> new HashSet<>());
+        if (maxLevel > 0 && purchased.contains(maxLevel)) return false;
+        int tier = maxLevel == Math.rint(maxLevel) ? (int) maxLevel : -1;
+        if (!upgradeGenerators(team, spawners, types, increment, tier, false)) return false;
+        if (maxLevel > 0) purchased.add(maxLevel);
+        return true;
+    }
+
+    private boolean upgradeGenerators(Team team, List<? extends ItemSpawner> spawners,
+                                      List<String> types, double increment, int tier, boolean diamondForge) {
+        if (team == null || increment <= 0 || !Double.isFinite(increment)) return false;
         var base = getTargetBlockLocation(team).orElse(null);
+        if (base == null) return false;
+
+        // Earlier menus specified [diamond, gold]. Never boost a map diamond generator.
         var targets = new HashSet<ItemSpawner>();
-        for (var type : types) {
-            boolean owned = false;
-            ItemSpawner nearest = null;
-            double distance = Double.MAX_VALUE;
-            for (var spawner : spawners) {
-                var resource = spawner.getItemSpawnerType();
-                if (resource == null || !type.equalsIgnoreCase(resource.configKey())) continue;
-                if (team.equals(spawner.getTeam())) {
-                    targets.add(spawner);
-                    owned = true;
-                } else if (spawner.getTeam() == null && base != null) {
-                    var location = spawner.getLocation().as(Location.class);
-                    if (!Objects.equals(base.getWorld(), location.getWorld())) continue;
-                    double candidate = base.distanceSquared(location);
-                    if (candidate < distance) {
-                        distance = candidate;
-                        nearest = spawner;
-                    }
-                }
+        for (String type : types) {
+            if ("diamond".equalsIgnoreCase(type)) {
+                diamondForge = true;
+                continue;
             }
-            if (!owned && nearest != null) targets.add(nearest);
+            var nearest = nearestSpawner(base, spawners, type);
+            if (nearest != null) targets.add(nearest);
+        }
+        if (diamondForge) {
+            var gold = nearestSpawner(base, spawners, "gold");
+            if (gold == null || !gold.enableDiamondForge()) return false;
+            targets.add(gold);
         }
         if (targets.isEmpty()) return false;
-        targets.forEach(spawner -> spawner.increaseLevel(increment));
-        if (tier > 0) purchased.add(tier);
+        for (var target : targets) {
+            var speeds = FORGE_TICKS.get(target.getItemSpawnerType().configKey().toLowerCase(Locale.ROOT));
+            if (speeds != null && tier > 0 && tier < speeds.size()) {
+                // Do not slow down a shared generator if another team already upgraded it.
+                long ticks = speeds.get(tier);
+                if (target.getIntervalTicks() > ticks) target.setIntervalTicks(ticks);
+            } else {
+                // Preserve custom upgrades unrelated to the three standard Forge tiers.
+                target.increaseLevel(increment);
+            }
+        }
         return true;
+    }
+
+    private static ItemSpawner nearestSpawner(Location base, List<? extends ItemSpawner> spawners, String type) {
+        ItemSpawner nearest = null;
+        double distance = Double.MAX_VALUE;
+        for (var spawner : spawners) {
+            var resource = spawner.getItemSpawnerType();
+            if (resource == null || !type.equalsIgnoreCase(resource.configKey()) || spawner.getIntervalTicks() <= 0) continue;
+            var location = spawner.getLocation().as(Location.class);
+            if (!Objects.equals(base.getWorld(), location.getWorld())) continue;
+            double candidate = base.distanceSquared(location);
+            if (candidate < distance) {
+                distance = candidate;
+                nearest = spawner;
+            }
+        }
+        return nearest;
     }
 
     @Override

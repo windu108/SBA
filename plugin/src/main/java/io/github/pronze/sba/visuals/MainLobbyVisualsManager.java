@@ -36,9 +36,9 @@ import java.util.*;
 @Service
 public class MainLobbyVisualsManager implements Listener {
     private final static String MAIN_LOBBY_OBJECTIVE = "sbascoreboard";
-    private static Location location;
+    private static volatile Location location;
     private final Map<Player, Scoreboard> scoreboardMap = new HashMap<>();
-    private boolean enabled;
+    private volatile boolean enabled;
 
     public static MainLobbyVisualsManager getInstance() {
         return ServiceManager.get(MainLobbyVisualsManager.class);
@@ -76,11 +76,8 @@ public class MainLobbyVisualsManager implements Listener {
     }
 
     public static boolean isInWorld(Location loc) {
-        try {
-            return loc.getWorld().equals(location.getWorld());
-        } catch (Throwable t) {
-            return false;
-        }
+        var lobby = location;
+        return lobby != null && loc != null && loc.getWorld() != null && loc.getWorld().equals(lobby.getWorld());
     }
 
     public static boolean hasMainLobbyObjective(Player player) {
@@ -132,10 +129,9 @@ public class MainLobbyVisualsManager implements Listener {
 
     @OnPreDisable
     public void disable() {
-        Set.copyOf(scoreboardMap.keySet()).forEach(this::remove);
-        scoreboardMap.clear();
         enabled = false;
-        // HandlerList.unregisterAll(this);
+        location = null;
+        Set.copyOf(scoreboardMap.keySet()).forEach(this::remove);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -238,11 +234,10 @@ public class MainLobbyVisualsManager implements Listener {
     public void remove(Player player) {
         if (player == null)
             return;
-        final var scoreboard = scoreboardMap.get(player);
-        if (scoreboard != null) {
-            scoreboard.destroy();
-            scoreboardMap.remove(player);
-        }
+        final var scoreboard = scoreboardMap.remove(player);
+        // Join and quit events still run after the lobby has been removed.
+        if (scoreboard == null) return;
+        scoreboard.destroy();
         if (hasMainLobbyObjective(player)) {
             player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
         }

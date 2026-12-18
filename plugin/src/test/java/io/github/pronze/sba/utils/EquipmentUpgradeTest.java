@@ -19,6 +19,29 @@ public class EquipmentUpgradeTest {
     }
 
     @Test
+    public void emptyBootSlotsHaveNoArmorTier() {
+        assertEquals(-1, ShopUtil.armorLevel(null));
+        assertEquals(-1, ShopUtil.armorLevel(Material.AIR));
+        assertEquals(-1, ShopUtil.armorLevel(Material.STONE));
+        assertEquals("AIR", ShopUtil.getMaterialFromArmorOrTools(Material.AIR));
+        assertEquals("IRON", ShopUtil.getMaterialFromArmorOrTools(Material.IRON_BOOTS));
+        assertTrue(ShopUtil.armorLevel(Material.LEATHER_BOOTS) < ShopUtil.armorLevel(Material.CHAINMAIL_BOOTS));
+        assertTrue(ShopUtil.armorLevel(Material.CHAINMAIL_BOOTS) < ShopUtil.armorLevel(Material.IRON_BOOTS));
+        assertTrue(ShopUtil.armorLevel(Material.IRON_BOOTS) < ShopUtil.armorLevel(Material.DIAMOND_BOOTS));
+    }
+
+    @Test
+    public void copperReplacesChainmailBetweenLeatherAndIron() {
+        assertTrue(ShopUtil.isArmorTier("COPPER"));
+        assertTrue(ShopUtil.isArmorTier("CHAINMAIL"));
+        assertFalse(ShopUtil.isArmorTier("STONE"));
+        int copper = ShopUtil.getLevelFromMaterialName("COPPER_BOOTS", ShopUtil.orderOfArmor);
+        assertEquals(ShopUtil.armorLevel(Material.CHAINMAIL_BOOTS), copper);
+        assertTrue(ShopUtil.armorLevel(Material.LEATHER_BOOTS) < copper);
+        assertTrue(copper < ShopUtil.armorLevel(Material.IRON_BOOTS));
+    }
+
+    @Test
     public void appliesTeamLevelsOnlyToMatchingGearAndKeepsStrongerEnchants() {
         var upgrades = List.of(
                 new ShopUtil.EquipmentUpgrade(ShopUtil.enchantment("sharpness"), 1, List.of("SWORD")),

@@ -6,9 +6,12 @@ import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.data.DegradableItem;
 import io.github.pronze.sba.game.ArenaManager;
+import io.github.pronze.sba.game.GameStorage;
 import io.github.pronze.sba.game.IGameStorage;
+import io.github.pronze.sba.game.PermanentArmor;
 import io.github.pronze.sba.game.StoreType;
 import io.github.pronze.sba.inventories.TeamUpgrade;
+import io.github.pronze.sba.inventories.TeamShopMenu;
 import io.github.pronze.sba.lang.Message;
 import io.github.pronze.sba.lib.lang.LanguageService;
 import io.github.pronze.sba.service.PlayerWrapperService;
@@ -45,19 +48,26 @@ public class ShopUtil {
 
     public static final List<String> romanNumerals = List.of("NONE", "I", "II", "III", "IV", "V", "VI", "VII", "VIII",
             "IX", "X");
-    public static final List<String> orderOfArmor = List.of("GOLDEN,GOLD", "CHAINMAIL", "IRON", "DIAMOND", "NETHERITE");
+    public static final List<String> orderOfArmor = List.of("GOLDEN,GOLD", "COPPER,CHAINMAIL", "IRON", "DIAMOND", "NETHERITE");
     public static final List<String> orderOfTools = List.of("WOODEN,WOOD", "STONE", "GOLDEN,GOLD", "IRON", "DIAMOND");
 
     @NotNull
     public static Integer getLevelFromMaterialName(@NotNull String name, final List<String> list) {
         name = name.substring(0, name.contains("_") ? name.lastIndexOf("_") : name.length());
-        @NotNull
-        String finalName = name;
-        return list.stream()
-                .filter(value -> Arrays.stream(value.split(",")).anyMatch(names -> names.equalsIgnoreCase(finalName)))
-                .map(list::indexOf)
-                .findAny()
-                .orElse(0);
+        return Math.max(0, tierIndex(name, list));
+    }
+
+    private static int tierIndex(String name, List<String> tiers) {
+        for (int i = 0; i < tiers.size(); i++) {
+            for (String alias : tiers.get(i).split(",")) {
+                if (alias.equalsIgnoreCase(name)) return i;
+            }
+        }
+        return -1;
+    }
+
+    public static boolean isArmorTier(String name) {
+        return "LEATHER".equals(name) || tierIndex(name, orderOfArmor) >= 0;
     }
 
     @NotNull
@@ -83,7 +93,8 @@ public class ShopUtil {
 
     @NotNull
     public static String getMaterialFromArmorOrTools(@NotNull String material) {
-        return material.substring(0, material.indexOf("_")).toUpperCase();
+        int separator = material.indexOf('_');
+        return (separator < 0 ? material : material.substring(0, separator)).toUpperCase(Locale.ROOT);
     }
 
     @NotNull
@@ -91,60 +102,40 @@ public class ShopUtil {
         return getMaterialFromArmorOrTools(material.name());
     }
 
-    public static boolean buyArmor(Player player, Material mat_boots, IGameStorage gameStorage, LocalGame game) {
-        final var playerInventory = player.getInventory();
-        final var playerBoots = playerInventory.getBoots();
-        final var matName = getMaterialFromArmorOrTools(mat_boots);
+    static int armorLevel(Material material) {
+        // Paper may represent an empty slot with an AIR stack instead of null.
+        if (material == null || material.isAir() || !material.name().endsWith("_BOOTS")) return -1;
+        return getLevelFromMaterialName(getMaterialFromArmorOrTools(material), orderOfArmor);
+    }
 
-        if (playerBoots != null) {
-            final var currentMat = playerBoots.getType();
-            final var currentMatName = getMaterialFromArmorOrTools(currentMat);
+    public static boolean buyArmor(Player player, Material icon, IGameStorage gameStorage, LocalGame game) {
+        if (!(gameStorage instanceof GameStorage storage)) return false;
+        var config = SBAConfig.getInstance();
+        var upgrade = PermanentArmor.from(icon, config.upgrades());
+        if (upgrade == null) return false;
 
-            int currentLevel = getLevelFromMaterialName(currentMatName, orderOfArmor);
-            int newLevel = getLevelFromMaterialName(matName, orderOfArmor);
-
-            if (!SBAConfig.getInstance().node("can-downgrade-item").getBoolean(false)) {
-                if (currentLevel > newLevel) {
-                    LanguageService
-                            .getInstance()
-                            .get(MessageKeys.CANNOT_DOWNGRADE_ITEM)
-                            .replace("%item%", "armor")
-                            .send(Players.wrapPlayer(player));
-                    return false;
-                }
-            }
-
-            if (currentLevel == newLevel) {
-                LanguageService
-                        .getInstance()
-                        .get(MessageKeys.ALREADY_PURCHASED)
-                        .replace("%thing%", "armor")
-                        .send(Players.wrapPlayer(player));
-                return false;
-            }
+        var inventory = player.getInventory();
+        var boots = inventory.getBoots();
+        int current = armorLevel(boots == null ? null : boots.getType());
+        var purchased = storage.getPurchasedArmor(player.getUniqueId());
+        if (purchased != null) {
+            current = Math.max(current, getLevelFromMaterialName(purchased.tier(), orderOfArmor));
+        }
+        int next = getLevelFromMaterialName(upgrade.tier(), orderOfArmor);
+        if (current > next && !config.getBoolean("can-downgrade-item", false)) {
+            LanguageService.getInstance().get(MessageKeys.CANNOT_DOWNGRADE_ITEM)
+                    .replace("%item%", "armor").send(Players.wrapPlayer(player));
+            return false;
+        }
+        if (current == next) {
+            LanguageService.getInstance().get(MessageKeys.ALREADY_PURCHASED)
+                    .replace("%thing%", "armor").send(Players.wrapPlayer(player));
+            return false;
         }
 
-        final var boots = new ItemStack(mat_boots);
-        final var leggings = new ItemStack(Material.valueOf(matName + "_LEGGINGS"));
-        final var chestplate = new ItemStack(Material.valueOf(matName + "_CHESTPLATE"));
-        final var helmet = new ItemStack(Material.valueOf(matName + "_HELMET"));
-
-        applyTeamEnchants(player, boots);
-        applyTeamEnchants(player, leggings);
-        applyTeamEnchants(player, chestplate);
-        applyTeamEnchants(player, helmet);
-
-        playerInventory.setLeggings(null);
-        playerInventory.setBoots(null);
-
-        if (SBAConfig.getInstance().upgrades().boots())
-            playerInventory.setBoots(boots);
-        if (SBAConfig.getInstance().upgrades().leggings())
-            playerInventory.setLeggings(leggings);
-        if (SBAConfig.getInstance().upgrades().chestplate())
-            playerInventory.setChestplate(chestplate);
-        if (SBAConfig.getInstance().upgrades().helmet())
-            playerInventory.setHelmet(helmet);
+        upgrade.equip(inventory);
+        storage.setPurchasedArmor(player.getUniqueId(), upgrade);
+        applyTeamUpgrades(player, game);
         return true;
     }
 
@@ -325,6 +316,7 @@ public class ShopUtil {
     }
 
     public static org.screamingsandals.lib.item.ItemStack setLore(org.screamingsandals.lib.item.ItemStack item, PlayerItemInfo itemInfo, String price, ItemSpawnerType type, Player player) {
+        if (TeamShopMenu.usesLayout(itemInfo)) return item;
         var enabled = itemInfo.getFirstPropertyByName("generateLore")
                 .map(property -> property.getPropertyData().getBoolean())
                 .orElseGet(() -> SBA.bedWarsConfig().getBoolean("lore.generate-automatically", true));
@@ -338,7 +330,7 @@ public class ShopUtil {
                     game.getTeamOfPlayer(BedWars.player(player)), Integer.parseInt(price));
             if (upgrade != null) {
                 if (!upgrade.available()) {
-                    return item.withItemLore(LanguageService.getInstance().get(MessageKeys.SHOP_MAX_ENCHANT).toComponentList());
+                    return item; // The final render keeps the last title and replaces the lore.
                 }
                 price = String.valueOf(upgrade.price());
             }
@@ -355,6 +347,9 @@ public class ShopUtil {
                     .map(s -> ChatColor.translateAlternateColorCodes('&', s))
                     .map(Component::fromLegacy)
                     .collect(Collectors.toCollection((Supplier<ArrayList<Component>>) ArrayList::new));
+            if (upgrade != null && newList.isEmpty()) {
+                newList.add(Component.fromLegacy("§b" + finalPrice + " " + type.getName()));
+            }
             newList.addAll(originalList);
 
             return item.withItemLore(newList);
@@ -397,20 +392,33 @@ public class ShopUtil {
         if (team == null || storage.isEmpty()) return item;
 
         var offer = TeamUpgrade.offer(event.getOriginalInfo().getProperties(), storage.get(), team, prices.get(0).getAmount());
+        var lore = new ArrayList<>(item.getLore());
         if (offer != null) {
-            if (!offer.available()) {
-                return item.withItemLore(LanguageService.getInstance().get(MessageKeys.SHOP_MAX_ENCHANT).toComponentList());
-            }
-            var enchantment = enchantment(offer.name());
-            if (enchantment != null) {
-                item = item.withEnchantment(org.screamingsandals.lib.item.meta.Enchantment.of(enchantment).withLevel(offer.level()));
-            }
-            var name = item.getDisplayName();
-            if (name != null && offer.level() < romanNumerals.size() && name.toLegacy().endsWith(" I")) {
-                item = item.withDisplayName(name.replaceText(" I", " " + romanNumerals.get(offer.level())));
+            if (offer.forge() != null) {
+                item = item.withDisplayName(Component.fromLegacy("§b" + offer.forge().title()));
+                if (!offer.forge().description().isBlank()) {
+                    lore.add(Component.fromLegacy("§7" + offer.forge().description()));
+                }
+            } else if (offer.level() > 0) {
+                var name = item.getDisplayName();
+                if (name != null && offer.level() < romanNumerals.size()) {
+                    var original = name.toLegacy();
+                    var title = original.replaceFirst(" [IVX]+$", " " + romanNumerals.get(offer.level()));
+                    if (!title.equals(original)) item = item.withDisplayName(Component.fromLegacy(title));
+                }
+                var enchantment = enchantment(offer.name());
+                if (enchantment != null) {
+                    item = item.withEnchantment(org.screamingsandals.lib.item.meta.Enchantment.of(enchantment).withLevel(offer.level()));
+                }
             }
         }
-        var lore = new ArrayList<>(item.getLore());
+        if (TeamShopMenu.usesLayout(event.getInfo())) {
+            return TeamShopMenu.render(item, lore, event.getInfo(), storage.get(), team, offer);
+        }
+        if (offer != null && !offer.available()) {
+            var key = offer.forge() == null ? MessageKeys.SHOP_MAX_ENCHANT : MessageKeys.GREATEST_SPAWNER;
+            return item.withItemLore(LanguageService.getInstance().get(key).toComponentList());
+        }
         lore.add(LanguageService.getInstance().get(MessageKeys.CLICK_TO_PURCHASE).toComponent());
         return item.withItemLore(lore);
     }

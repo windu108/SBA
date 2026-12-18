@@ -13,7 +13,7 @@ data:
       - locate: '$swords'
         stack: GOLDEN_SWORD;1;§aMelee;§eClick to view!
       - locate: '$armor'
-        stack: CHAINMAIL_BOOTS;1;§aArmor;§eClick to view!
+        stack: COPPER_BOOTS;1;§aArmor;§eClick to view!
       - locate: '$tools'
         stack: STONE_PICKAXE;1;§aTools;§eClick to view!
       - locate: '$bows'
@@ -35,7 +35,7 @@ data:
       - END_STONE;12 for 24 of iron
       - LADDER;16 for 4 of iron
       - OAK_PLANKS;16 for 4 of gold
-      - OBSIDIAN;4 for 4 of emerald
+      - OBSIDIAN;4 for 4 of diamond
 
   - write: false
     stack: 'STONE'
@@ -47,7 +47,7 @@ data:
       - locate: 'main'
         stack: GOLDEN_SWORD;1;§aMelee;§eClick to view!
       - locate: '$armor'
-        stack: CHAINMAIL_BOOTS;1;§aArmor;§eClick to view!
+        stack: COPPER_BOOTS;1;§aArmor;§eClick to view!
       - locate: '$tools'
         stack: STONE_PICKAXE;1;§aTools;§eClick to view!
       - locate: '$bows'
@@ -64,7 +64,7 @@ data:
         row: 3
         column: 1
       - IRON_SWORD;1 for 7 of gold
-      - DIAMOND_SWORD;1 for 4 of emerald
+      - DIAMOND_SWORD;1 for 4 of diamond
       - price: 5 of gold
         stack:
           type: STICK
@@ -81,7 +81,7 @@ data:
       - locate: '$swords'
         stack: GOLDEN_SWORD;1;§aMelee;§eClick to view!
       - locate: 'main'
-        stack: CHAINMAIL_BOOTS;1;§aArmor;§eClick to view!
+        stack: COPPER_BOOTS;1;§aArmor;§eClick to view!
       - locate: '$tools'
         stack: STONE_PICKAXE;1;§aTools;§eClick to view!
       - locate: '$bows'
@@ -93,12 +93,14 @@ data:
       - stack: GREEN_STAINED_GLASS_PANE;1
         row: 2
         column: 3
-      - stack: CHAINMAIL_BOOTS;1
+      - stack: "COPPER_BOOTS;1;§aPerma Armor (Copper)"
         price: 40 of iron
         row: 3
         column: 1
-      - IRON_BOOTS;1 for 12 of gold
-      - DIAMOND_BOOTS;1 for 4 of emerald
+      - stack: "IRON_BOOTS;1;§aPerma Armor (Iron)"
+        price: 12 of gold
+      - stack: "DIAMOND_BOOTS;1;§aPerma Armor (Diamond)"
+        price: 4 of diamond
 
   - write: false
     stack: 'STONE'
@@ -110,7 +112,7 @@ data:
       - locate: '$swords'
         stack: GOLDEN_SWORD;1;§aMelee;§eClick to view!
       - locate: '$armor'
-        stack: CHAINMAIL_BOOTS;1;§aArmor;§eClick to view!
+        stack: COPPER_BOOTS;1;§aArmor;§eClick to view!
       - locate: 'main'
         stack: STONE_PICKAXE;1;§aTools;§eClick to view!
       - locate: '$bows'
@@ -143,7 +145,7 @@ data:
       - locate: '$swords'
         stack: GOLDEN_SWORD;1;§aMelee;§eClick to view!
       - locate: '$armor'
-        stack: CHAINMAIL_BOOTS;1;§aArmor;§eClick to view!
+        stack: COPPER_BOOTS;1;§aArmor;§eClick to view!
       - locate: '$tools'
         stack: STONE_PICKAXE;1;§aTools;§eClick to view!
       - locate: 'main'
@@ -164,7 +166,7 @@ data:
           type: BOW
           enchants:
             power: 1
-      - price: 6 of emerald
+      - price: 6 of diamond
         stack:
           type: BOW
           enchants:
@@ -185,7 +187,7 @@ data:
       - locate: '$swords'
         stack: GOLDEN_SWORD;1;§aMelee;§eClick to view!
       - locate: '$armor'
-        stack: CHAINMAIL_BOOTS;1;§aArmor;§eClick to view!
+        stack: COPPER_BOOTS;1;§aArmor;§eClick to view!
       - locate: '$tools'
         stack: STONE_PICKAXE;1;§aTools;§eClick to view!
       - locate: '$bows'
@@ -203,11 +205,11 @@ data:
           type: POTION
           display-name: "§rPotion of Healing I"
           potion-type: healing
-        price: 1 of emerald
+        price: 1 of diamond
 
       - row: 3
         column: 2
-        price: 2 of emerald
+        price: 2 of diamond
         stack:
           type: POTION
           display-name: "§rPotion of Invisibility"
@@ -226,7 +228,7 @@ data:
       - locate: '$swords'
         stack: GOLDEN_SWORD;1;§aMelee;§eClick to view!
       - locate: '$armor'
-        stack: CHAINMAIL_BOOTS;1;§aArmor;§eClick to view!
+        stack: COPPER_BOOTS;1;§aArmor;§eClick to view!
       - locate: '$tools'
         stack: STONE_PICKAXE;1;§aTools;§eClick to view!
       - locate: '$bows'
@@ -247,8 +249,8 @@ data:
         properties: "autoigniteabletnt"
         stack:
           type: TNT
-      - ENDER_PEARL;1 for 4 of emerald
-      - WATER_BUCKET;1 for 3 of emerald
+      - ENDER_PEARL;1 for 4 of diamond
+      - WATER_BUCKET;1 for 3 of diamond
       - price: 3 of iron
         properties:
           - name: "Trap"
@@ -304,7 +306,7 @@ data:
             - "§7By the time you know"
             - "§7you are dead!"
             - ""
-      - price: 1 of emerald
+      - price: 1 of diamond
         row: 4
         column: 1
         properties: "BridgeEgg"
@@ -329,7 +331,7 @@ data:
     stack: GOLDEN_SWORD;1;§aMelee;§eClick to view!
 
   - locate: '$armor'
-    stack: CHAINMAIL_BOOTS;1;§aArmor;§eClick to view!
+    stack: COPPER_BOOTS;1;§aArmor;§eClick to view!
 
   - locate: '$tools'
     stack: STONE_PICKAXE;1;§aTools;§eClick to view!
@@ -354,13 +356,13 @@ data:
     row: 3
     column: 2
 
-  - stack: CHAINMAIL_BOOTS;1
+  - stack: "COPPER_BOOTS;1;§aPerma Armor (Copper)"
     price: 40 of iron
     row: 3
     column: 3
 
   - stack: DIAMOND_SWORD;1
-    price: 4 of emerald
+    price: 4 of diamond
     row: 3
     column: 4
 
@@ -371,7 +373,7 @@ data:
 
   - row: 3
     column: 6
-    price: 1 of emerald
+    price: 1 of diamond
     stack:
       type: POTION
       display-name: "§rPotion of Healing I"
@@ -393,7 +395,7 @@ data:
     row: 4
     column: 2
 
-  - stack: IRON_BOOTS;1
+  - stack: "IRON_BOOTS;1;§aPerma Armor (Iron)"
     price: 12 of gold
     row: 4
     column: 3
@@ -410,7 +412,7 @@ data:
 
   - row: 4
     column: 6
-    price: 2 of emerald
+    price: 2 of diamond
     stack:
       type: POTION
       display-name: "§rPotion of Invisibility"
@@ -422,7 +424,7 @@ data:
   - stack: WATER_BUCKET;1
     row: 4
     column: 7
-    price: 3 of emerald
+    price: 3 of diamond
 
   - stack: "RED_STAINED_GLASS_PANE;1"
     price: 1 of iron

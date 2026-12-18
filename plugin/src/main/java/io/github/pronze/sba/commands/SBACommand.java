@@ -31,6 +31,7 @@ import org.screamingsandals.lib.tasker.TaskerTime;
 import org.screamingsandals.lib.utils.Pair;
 import org.screamingsandals.lib.utils.annotations.Service;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
+import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.serialize.SerializationException;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
@@ -265,6 +266,21 @@ public class SBACommand {
         } catch (SerializationException ex) {
             ex.printStackTrace();
         }
+    }
+
+    @CommandMethod("sba removelobby")
+    @CommandDescription("Clear the SBA main lobby and disable its scoreboard, tab list and chat formatting")
+    @CommandPermission("sba.setlobby")
+    private void commandRemoveLobby(final @NotNull CommandSender sender) {
+        try {
+            SBAConfig.getInstance().removeLobby();
+        } catch (ConfigurateException ex) {
+            sender.sendMessage("Could not save the lobby change. Check the server log.");
+            ex.printStackTrace();
+            return;
+        }
+        MainLobbyVisualsManager.getInstance().disable();
+        sender.sendMessage("SBA main lobby removed.");
     }
 
     @CommandMethod("sba resetconfig")

@@ -7,6 +7,7 @@ import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.data.DegradableItem;
 import io.github.pronze.sba.game.ArenaManager;
+import io.github.pronze.sba.game.GameStorage;
 import io.github.pronze.sba.lib.lang.LanguageService;
 import io.github.pronze.sba.utils.Logger;
 import io.github.pronze.sba.utils.SBAUtil;
@@ -93,6 +94,8 @@ public class PlayerListener implements Listener {
                 .get(game.getName())
                 .orElseThrow();
 
+        final var armor = arena.getStorage() instanceof GameStorage storage
+                ? storage.getPurchasedArmor(player.getUniqueId()) : null;
         final var itemArr = new ArrayList<ItemStack>();
         final var sword = BedWars.isLegacy() ? new ItemStack(Material.valueOf("WOOD_SWORD"))
                 : new ItemStack(Material.WOODEN_SWORD);
@@ -123,7 +126,10 @@ public class PlayerListener implements Listener {
                         case "BOOTS":
                         case "CHESTPLATE":
                         case "HELMET":
-                            itemArr.add(ShopUtil.downgradeItem(stack, DegradableItem.ARMOR));
+                            // BedWars' respawn event restores paid slots independently of this countdown.
+                            if (armor == null || !armor.covers(endStr)) {
+                                itemArr.add(ShopUtil.downgradeItem(stack, DegradableItem.ARMOR));
+                            }
                             break;
                         case "SHEARS":
                             itemArr.add(stack);
@@ -169,7 +175,8 @@ public class PlayerListener implements Listener {
 
                 @Override
                 public void run() {
-                    if (!BedWars.isPlayerInGame(player)) {
+                    if (BedWars.gameOf(player) != game || game.getStatus() != GameStatus.RUNNING
+                            || ArenaManager.getInstance().get(game.getName()).orElse(null) != arena) {
                         this.cancel();
                         return;
                     }
@@ -198,8 +205,8 @@ public class PlayerListener implements Listener {
                     }
 
                     if (livingTime <= 0) {
-                        if (gVictim.isSpectator() && buffer > 0) {
-                            buffer--;
+                        if (gVictim.isSpectator()) {
+                            if (buffer-- <= 0) this.cancel();
                         } else {
                             LanguageService
                                     .getInstance()

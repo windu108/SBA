@@ -19,8 +19,10 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -186,7 +188,7 @@ public class SBAConfig implements IConfigurator {
                     .key("trap-detection-range").defValue(7)
                     .key("multiplier").defValue(0.25)
                     .section("limit")
-                    .key("Sharpness").defValue(1)
+                    .key("Sharpness").defValue(2)
                     .key("Protection").defValue(4)
                     .key("Efficiency").defValue(2)
                     .back()
@@ -346,6 +348,7 @@ public class SBAConfig implements IConfigurator {
                     .section("sounds")
                     .key("on_trap_triggered").defValue("ENTITY_ENDER_DRAGON_GROWL")
                     .back()
+                    .key("animal-shopkeepers").defValue(true)
                     .key("replace-stores-with-npc").defValue(true)
                     .key("replace-stores-with-citizen").defValue(false)
                     .section("update-checker")
@@ -697,16 +700,54 @@ public class SBAConfig implements IConfigurator {
         saveFile(fileName, fileName);
     }
 
+    // Exact copies of previous default menus. Never migrate a hand-edited shop.
+    private static final Map<String, Set<String>> OLD_SHOPS = Map.of(
+            "shop.yml", Set.of(
+                    "7cf9ea1d26e53fc541bbb59a53f3b8836b999adc40fed0dab01aeaa9c73059ce",
+                    "a9097099db443fe7b1d926f74d243cf1eb70a131d4313529782119982f0c05be",
+                    "68ee7e9cc40c554ba0ca4b1b11246965961a2253a8980329a8782e0d27014b91"),
+            "upgradeShop.yml", Set.of(
+                    "a954c11139add171dc06edb3b6158e718913526048ef519b5e617b6e1a5896ba",
+                    "0f23068045b7e69c4b1ff52a741a6e5510b9f28ca044737fb1e9a7eeaa9e02fa",
+                    "8e9c873166ee83e32b2b85ceca50ef4a0a45c35154f3286d43a93acff0857487",
+                    "04b524438ca5248aa1722794bbebf875089edf587247941332d12ceec6b21f9f",
+                    "a53a013d8052ec000405d16fd3fa6ff2c41c731625fb378c0db4247485ae5c6a",
+                    "1472b40da9e09a024df795cc93293c59d4bbe41d34ef36507a226cd1cae72a0c"));
+
+    public static String bundledShop(String resource) throws IOException {
+        try (var input = SBAConfig.class.getResourceAsStream(resource)) {
+            if (input == null) return null;
+            var yaml = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            if ("/shops/shop.yml".equals(resource) && Material.getMaterial("COPPER_BOOTS") == null) {
+                // Older servers cannot deserialize copper items.
+                return yaml.replace("COPPER_BOOTS", "CHAINMAIL_BOOTS")
+                        .replace("Perma Armor (Copper)", "Perma Armor (Chainmail)");
+            }
+            return yaml;
+        }
+    }
+
     public void saveShop(String fileName, boolean force) {
 
-        var folder = shopFolder.toPath();
+        var folder = shopFolder.toPath().normalize();
         var target = folder.resolve(fileName).normalize();
-        if (!target.startsWith(folder) || (!force && Files.exists(target))) return;
-        try (var input = SBAConfig.class.getResourceAsStream("/shops/" + fileName)) {
-            if (input == null) return;
+        if (!target.startsWith(folder) || Files.isSymbolicLink(target)) return;
+        try {
+            var yaml = bundledShop("/shops/" + fileName);
+            if (yaml == null) return;
+            if (!force && Files.exists(target)) {
+                var expected = OLD_SHOPS.get(fileName);
+                if (expected == null || !Files.isRegularFile(target)) return;
+                var existing = Files.readAllBytes(target);
+                if (Arrays.equals(existing, yaml.getBytes(StandardCharsets.UTF_8))) return;
+                var hash = MessageDigest.getInstance("SHA-256").digest(existing);
+                if (!expected.contains(HexFormat.of().formatHex(hash))) return;
+                var backup = target.resolveSibling(fileName + ".bak");
+                if (!Files.exists(backup)) Files.copy(target, backup);
+            }
             Files.createDirectories(target.getParent());
-            Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
+            Files.writeString(target, yaml);
+        } catch (IOException | NoSuchAlgorithmException e) {
             Logger.error("Could not save shop {} due to {}", fileName, e);
         }
     }
@@ -725,6 +766,18 @@ public class SBAConfig implements IConfigurator {
     @Override
     public double getDouble(String path, double def) {
         return node((Object[]) path.split("\\.")).getDouble(def);
+    }
+
+    public void removeLobby() throws ConfigurateException {
+        // Save first so a failed write leaves the active lobby intact.
+        var updated = configurationNode.copy();
+        var lobby = updated.node("main-lobby");
+        lobby.node("enabled").set(false);
+        for (var key : List.of("world", "x", "y", "z", "yaw", "pitch")) {
+            lobby.removeChild(key);
+        }
+        loader.save(updated);
+        node("main-lobby").from(lobby);
     }
 
     @Override

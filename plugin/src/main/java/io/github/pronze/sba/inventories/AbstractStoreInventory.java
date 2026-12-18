@@ -27,8 +27,11 @@ import org.screamingsandals.bedwars.api.game.ItemSpawnerType;
 import org.screamingsandals.bedwars.api.game.GameStore;
 import io.github.pronze.sba.bedwars.Sounds;
 import org.screamingsandals.lib.item.builder.ItemStackFactory;
+import org.screamingsandals.lib.player.Players;
+import org.screamingsandals.lib.spectator.Component;
 import org.screamingsandals.lib.utils.ConfigurateUtils;
 import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
+import org.screamingsandals.simpleinventories.SimpleInventoriesCore;
 import org.screamingsandals.simpleinventories.builder.InventorySetBuilder;
 import org.screamingsandals.simpleinventories.events.ItemRenderEvent;
 import org.screamingsandals.simpleinventories.events.OnTradeEvent;
@@ -42,8 +45,10 @@ import org.screamingsandals.simpleinventories.inventory.SubInventory;
 import org.screamingsandals.simpleinventories.loaders.ConfigurateLoader;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.StringReader;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -119,6 +124,18 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
             Logger.warn("Could not load {}. Using {}. {}", shop, source, ex.getMessage());
             inventory = loadBundledShop(resource);
         }
+        // Use the same price for display and payment even when an older team shop was customized.
+        if (StoreType.of(shop.getName()) == StoreType.UPGRADES) {
+            iterateShop(inventory, null, (price, item) -> {
+                if (item.getProperties().stream().anyMatch(TeamUpgrade::handles)) {
+                    price.setCurrency("emerald");
+                }
+            });
+        }
+        // SimpleInventories can silently ignore a string prefix when no component serializer is installed.
+        if (inventory.getIds().containsKey("sba-team-forge")) {
+            inventory.getMainSubInventory().getLocalOptions().setPrefix(Component.fromLegacy("§8§lTeam Upgrades"));
+        }
         shopMap.put(name, inventory);
         Logger.info("Loaded SBA shop {} ({} entries)", source, inventory.getMainSubInventory().getContents().size());
     }
@@ -127,8 +144,10 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
         var inventory = newShop();
         var main = inventory.getMainSubInventory();
         try {
-            var url = Objects.requireNonNull(SBA.class.getResource(resource), resource);
-            var root = YamlConfigurationLoader.builder().url(url).build().load();
+            var yaml = Objects.requireNonNull(SBAConfig.bundledShop(resource), resource);
+            var root = YamlConfigurationLoader.builder()
+                    .source(() -> new BufferedReader(new StringReader(yaml))).build().load();
+            if (root.hasChild("options")) main.getLocalOptions().fromNode(root.node("options"));
             ConfigurateLoader.loadConfigurationNodeInto(main, root.node("data"));
             main.process();
             requireItems(main);
@@ -230,14 +249,14 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
                 return;
             }
             var quickBuyPrice = Price.of(quickBuyItem.amount(), quickBuyItem.resource());
-            GenericItemInfo gii = findInfo(quickBuyItem.material(), quickBuyPrice);
-            if (gii == null) {
+            var match = findInfo(quickBuyItem.material(), quickBuyPrice);
+            if (match == null) {
                 event.setCancelled(true);
                 return;
             }
-            itemInfo = new PlayerItemInfo(event.getPlayer(), findInfo(quickBuyItem.material(), quickBuyPrice));
+            itemInfo = new PlayerItemInfo(event.getPlayer(), match.item());
             newItem = itemInfo.getOriginal().getItem().clone().as(ItemStack.class);
-            price = quickBuyPrice;
+            price = match.price();
         }
 
         ItemSpawnerType type = BedWars.getSpawnerType(game, price.getCurrency());
@@ -253,7 +272,7 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
         if (upgrade != null) {
             if (!upgrade.available()) {
                 if (!SBAConfig.getInstance().node("shop", "removePurchaseMessages").getBoolean()) {
-                    LanguageService.getInstance().get(MessageKeys.GREATEST_ENCHANTMENT).send(event.getPlayer());
+                    LanguageService.getInstance().get(upgrade.maxMessage()).send(event.getPlayer());
                 }
                 return;
             }
@@ -385,14 +404,24 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
 
         if (shouldSellStack) {
             event.sellStack(materialItem);
+            if (upgrade != null || TeamShopMenu.usesLayout(itemInfo)) {
+                // SimpleInventories refreshes the buyer after the click. Refresh teammates viewing the same menu.
+                var menu = itemInfo.getParent();
+                for (var member : BedWars.players(team)) {
+                    if (member.equals(player)) continue;
+                    SimpleInventoriesCore.getInventoryRenderer(Players.wrapPlayer(member))
+                            .filter(renderer -> renderer.getSubInventory() == menu)
+                            .ifPresent(renderer -> renderer.render());
+                }
+            }
 
             if (!SBAConfig.getInstance().node("shop", "removePurchaseMessages").getBoolean()) {
                 LanguageService
                         .getInstance()
                         .get(MessageKeys.SHOP_PURCHASE_SUCCESS)
                         .replace("%item%",
-                                ShopUtil.getNameOrCustomNameOfItem(
-                                        Objects.requireNonNull(ItemStackFactory.build(newItem))))
+                                ShopUtil.getNameOrCustomNameOfItem(upgrade != null ? itemInfo.getStack()
+                                        : Objects.requireNonNull(ItemStackFactory.build(newItem))))
                         .replace("%material%", type.getName())
                         .send(event.getPlayer());
             }
@@ -471,17 +500,28 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
         }
     }
 
-    private GenericItemInfo findInfo(Material m, Price p) {
-        AtomicReference<GenericItemInfo> ref = new AtomicReference<>();
+    private record QuickBuyMatch(GenericItemInfo item, Price price) {}
+
+    private QuickBuyMatch findInfo(Material m, Price p) {
+        AtomicReference<QuickBuyMatch> ref = new AtomicReference<>();
         iterateShops(null, (pr, gii) -> {
             if (pr.getAmount() == p.getAmount() && pr.getCurrency().equals(p.getCurrency())) {
                 if (gii.getItem().as(ItemStack.class).getType() == m) {
                     var clone = gii.clone();
                     clone.setItem(clone.getItem().clone());
-                    ref.set(clone);
+                    ref.set(new QuickBuyMatch(clone, pr));
                 }
             }
         });
+        // Prefer exact matches in custom shops, then follow the old default slot to copper.
+        if (ref.get() == null && m == Material.CHAINMAIL_BOOTS) {
+            var copper = Material.getMaterial("COPPER_BOOTS");
+            if (copper != null) return findInfo(copper, p);
+        }
+        // Existing Quick Buy records contain the currency from when the player saved the slot.
+        if (ref.get() == null && "emerald".equalsIgnoreCase(p.getCurrency())) {
+            return findInfo(m, Price.of(p.getAmount(), "diamond"));
+        }
         return ref.get();
     }
 
@@ -502,10 +542,9 @@ public abstract class AbstractStoreInventory implements IStoreInventory, Listene
 
                 if (quickBuyItem != null) {
                     var quickBuyPrice = Price.of(quickBuyItem.amount(), quickBuyItem.resource());
-                    GenericItemInfo info = findInfo(quickBuyItem.material(), quickBuyPrice);
-                    if (info != null) {
-                        if (info != null)
-                            itemInfo = new PlayerItemInfo(event.getPlayer(), info);
+                    var match = findInfo(quickBuyItem.material(), quickBuyPrice);
+                    if (match != null) {
+                        itemInfo = new PlayerItemInfo(event.getPlayer(), match.item());
 
                         event.setStack(itemInfo.getStack());
                         return;

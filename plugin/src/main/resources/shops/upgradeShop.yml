@@ -1,79 +1,83 @@
+options:
+  rows: 5
+  render-actual-rows: 5
+  render-offset: 0
+  render-header-start: 18
+  render-footer-start: 600
+  cosmetic-item: "GRAY_STAINED_GLASS_PANE;1;§r "
+  show-page-numbers: false
+
 data:
-  - stack: "IRON_CHESTPLATE;1;Protection I;Increases resistance to damage!"
-    column: 1
-    row: 3
+  - stack: "IRON_CHESTPLATE;1;§bProtection I;§7Reduces incoming damage."
+    id: sba-team-protection
+    column: 2
+    row: 2
     price: 4 of emerald
     properties: protection
 
-  - stack: "IRON_SWORD;1;Sharpness I;Kill players quicker!."
+  - stack: "IRON_SWORD;1;§bSharpness I;§7Increases sword damage."
+    id: sba-team-sharpness
     column: 3
-    row: 3
+    row: 2
     price: 4 of emerald
     properties: sharpness
 
-  - stack: "GOLDEN_PICKAXE;1;Efficiency I;Break Blocks quicker!."
-    column: 5
-    row: 3
+  - stack: "GOLDEN_PICKAXE;1;§bEfficiency I;§7Speeds up mining."
+    id: sba-team-efficiency
+    column: 4
+    row: 2
     price: 4 of emerald
     properties: efficiency
 
-  - stack: "BLAST_FURNACE;1;§bForge I;§7Gives nearby iron & gold generators a small speed increase"
-    column: 7
-    row: 3
-    properties:
-      name: forge
-      add-levels: 0.1
-      max-level: 1
-      type:
-        - iron
-        - gold
-    price: 4 of emerald
-
-  - stack: "BLAST_FURNACE;1;§bForge II;§7Gives nearby iron & gold generators a medium speed increase"
-    column: 3
-    row: 4
-    properties:
-      name: forge
-      add-levels: 0.2
-      max-level: 2
-      type:
-        - iron
-        - gold
-    price: 8 of emerald
-
-  - stack: "BLAST_FURNACE;1;§bDiamond Forge;§7Gives nearby diamond generators a large speed increase"
+  - stack: "BLAST_FURNACE;1;§bForge I"
+    id: sba-team-forge
     column: 5
-    row: 4
+    row: 2
+    price: 4 of emerald
     properties:
       name: forge
-      add-levels: 0.3
-      max-level: 3
-      type:
-        - diamond
-        - gold
-    price: 12 of emerald
+      tiers:
+        - title: "Forge I"
+          description: "Iron every 1.5s and gold every 11s."
+          type: [iron, gold]
+          add-levels: 0.1
+        - title: "Forge II"
+          description: "Iron every 1s and gold every 9s."
+          price: 8
+          type: [iron, gold]
+          add-levels: 0.2
+        - title: "Diamond Forge"
+          description: "Gold every 7s with a 5% chance of a diamond."
+          price: 12
+          type: [gold]
+          bonus-diamond: true
+          add-levels: 0.3
 
-  - stack: "BEACON;1;§bHeal Pool;§7Triggers a pool around the base that heals you!"
-    column: 7
-    row: 4
+  - stack: "BEACON;1;§bHeal Pool;§7Heals teammates at your base."
+    id: sba-team-pool
+    column: 6
+    row: 2
     properties: healpool
     price: 8 of emerald
 
-  - stack: "STRING;1;§bBlindness Trap;§7Get informed when an enemy enters a 7 block radius of your base"
-    column: 3
-    row: 5
+  - stack: "INK_SAC;1;§dBlindness Trap;§7Blinds intruders for 3 seconds."
+    id: sba-team-blindness
+    column: 2
+    row: 4
     properties: blindtrap
     price: 2 of emerald
 
-  - stack: "STRING;1;§bMining Fatigue Trap;§7Get informed when an enemy enters a 7 block radius of your base"
-    column: 5
-    row: 5
+  - stack: "COBWEB;1;§dMining Fatigue Trap;§7Slows mining for 10 seconds."
+    id: sba-team-fatigue
+    column: 4
+    row: 4
     properties: minertrap
     price: 2 of emerald
 
-  - stack: "STRING;1;§bCounter Offensive Trap;§7Gives jump boost and regeneration to your team when an enemy enters your base"
-    column: 7
-    row: 5
+  - stack: "RABBIT_FOOT;1;§dCounter-Offensive Trap;§7Grants jump boost and regeneration."
+    id: sba-team-counter
+    column: 6
+    row: 4
     properties:
       name: trap
       identifier: counter_offensive_trap

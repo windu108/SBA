@@ -4,6 +4,7 @@ import java.util.List;
 import io.github.pronze.sba.bedwars.BedWarsRuntime;
 import io.github.pronze.sba.bedwars.BedWars;
 import io.github.pronze.sba.MessageKeys;
+import io.github.pronze.sba.game.AnimalShopkeeper;
 import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.events.SBAFinalKillEvent;
 import io.github.pronze.sba.lib.lang.LanguageService;
@@ -42,6 +43,7 @@ import org.screamingsandals.lib.utils.annotations.methods.OnPostEnable;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.game.Arena;
 import io.github.pronze.sba.game.ArenaManager;
+import io.github.pronze.sba.game.GameStorage;
 import io.github.pronze.sba.inventories.PlayerTrackerInventory;
 import io.github.pronze.sba.utils.SBAUtil;
 import io.github.pronze.sba.utils.ShopUtil;
@@ -92,6 +94,17 @@ public class BedWarsListener implements Listener {
                 .createArena(game);
 
         ((Arena) arena).onGameStarted();
+    }
+
+    // BedWars handles valid clicks. Suppress milking, feeding and shearing for other viewers too.
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onAnimalInteraction(org.bukkit.event.player.PlayerInteractEntityEvent event) {
+        if (event.getRightClicked().getScoreboardTags().contains(AnimalShopkeeper.TAG)) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onAnimalLeash(org.bukkit.event.entity.PlayerLeashEntityEvent event) {
+        if (event.getEntity().getScoreboardTags().contains(AnimalShopkeeper.TAG)) event.setCancelled(true);
     }
 
     @EventHandler
@@ -153,10 +166,17 @@ public class BedWarsListener implements Listener {
     public void onRespawned(PlayerRespawnedEvent event) {
         var game = event.getGame();
         var player = event.getPlayer().as(Player.class);
+        var arena = ArenaManager.getInstance().get(game.getName()).orElse(null);
+        if (arena == null) return;
         Tasker.runDelayed(DefaultThreads.GLOBAL_THREAD, () -> {
-            if (BedWars.gameOf(player) == game && !event.getPlayer().isSpectator()) {
-                ShopUtil.applyTeamUpgrades(player, game);
+            if (!player.isOnline() || player.isDead() || BedWars.gameOf(player) != game
+                    || game.getStatus() != GameStatus.RUNNING || event.getPlayer().isSpectator()
+                    || ArenaManager.getInstance().get(game.getName()).orElse(null) != arena) return;
+            if (arena.getStorage() instanceof GameStorage storage) {
+                var armor = storage.getPurchasedArmor(player.getUniqueId());
+                if (armor != null) armor.equip(player.getInventory());
             }
+            ShopUtil.applyTeamUpgrades(player, game);
         }, 2, TaskerTime.TICKS);
     }
 
@@ -343,9 +363,7 @@ public class BedWarsListener implements Listener {
                         .orElseThrow();
                 if (SBAConfig.getInstance().getBoolean("game-scoreboard.enabled", true))
                     arena.getScoreboardManager().createScoreboard(player);
-                ((Arena) arena).getRotatingGenerators().forEach(generator -> {
-                    generator.addViewer(player);
-                });
+                arena.addVisualsForPlayer(player);
                 break;
         }
     }

@@ -9,6 +9,7 @@ import org.screamingsandals.bedwars.BedWarsPlugin;
 import org.screamingsandals.bedwars.api.BedwarsAPI;
 import org.screamingsandals.bedwars.api.game.GameStore;
 import org.screamingsandals.bedwars.api.game.ItemSpawner;
+import org.screamingsandals.bedwars.game.GameFinale;
 import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.types.server.ItemStackHolder;
 import org.screamingsandals.bedwars.events.ApplyPropertyToBoughtItemEventImpl;
@@ -18,6 +19,7 @@ import org.screamingsandals.bedwars.game.GameStoreImpl;
 import org.screamingsandals.bedwars.game.ItemSpawnerImpl;
 import org.screamingsandals.bedwars.lib.block.Block;
 import org.screamingsandals.bedwars.lib.event.EventManager;
+import org.screamingsandals.bedwars.lib.entity.Entities;
 import org.screamingsandals.bedwars.player.BedWarsPlayer;
 
 import java.util.Map;
@@ -53,6 +55,21 @@ public final class BedWarsRuntime {
         return event.getStack().as(ItemStack.class);
     }
 
+    public static void replaceShopkeeper(LocalGame game, GameStore store, org.bukkit.entity.Cow animal) {
+        var liveStore = (GameStoreImpl) store;
+        var keeper = java.util.Objects.requireNonNull(Entities.wrapEntityLiving(animal));
+        var manager = BedwarsAPI.getInstance().getEntitiesManager();
+        var registered = manager.addEntityToGame(keeper, game);
+        try {
+            removeShopkeeper(store);
+            // BedWars uses this reference for shop clicks, team restrictions and cleanup.
+            liveStore.setEntity(keeper);
+        } catch (RuntimeException | LinkageError failure) {
+            manager.removeEntityFromGame(registered);
+            throw failure;
+        }
+    }
+
     public static void removeShopkeeper(GameStore store) {
         var entity = ((GameStoreImpl) store).kill();
         if (entity != null) BedwarsAPI.getInstance().getEntitiesManager().removeEntityFromGame(entity);
@@ -64,6 +81,10 @@ public final class BedWarsRuntime {
 
     public static void endProtection(LocalGame game, Player player) {
         ((GameImpl) game).removeProtectedPlayer((BedWarsPlayer) BedWars.player(player));
+    }
+
+    public static GameFinale.Countdown nextMatchEvent(LocalGame game) {
+        return GameFinale.next((GameImpl) game);
     }
 
     public static String timeLeft(LocalGame game) {
@@ -88,7 +109,7 @@ public final class BedWarsRuntime {
         var generator = (ItemSpawnerImpl) spawner;
         long cycle = generator.getCurrentCycle();
         if (cycle <= 0) return 0;
-        long elapsed = generator.getElapsedTime() - generator.getCountdownDelay();
+        long elapsed = Math.max(0, generator.getElapsedTime() - 1 - generator.getCountdownDelay());
         return (int) ((cycle - Math.floorMod(elapsed, cycle) + 19) / 20);
     }
 }

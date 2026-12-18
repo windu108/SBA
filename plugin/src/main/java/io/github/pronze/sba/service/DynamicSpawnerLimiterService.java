@@ -3,15 +3,9 @@ package io.github.pronze.sba.service;
 import io.github.pronze.sba.bedwars.BedWarsRuntime;
 import io.github.pronze.sba.SBA;
 import io.github.pronze.sba.config.SBAConfig;
-import io.github.pronze.sba.events.SBASpawnerTierUpgradeEvent;
-import io.github.pronze.sba.game.Arena;
-import io.github.pronze.sba.game.ArenaManager;
-import io.github.pronze.sba.game.RotatingGenerator;
 import io.github.pronze.sba.utils.Logger;
 import lombok.Getter;
 
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
 import org.screamingsandals.bedwars.api.events.GameStartedEvent;
 import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.game.ItemSpawner;
@@ -24,7 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Service
-public class DynamicSpawnerLimiterService implements Listener {
+public class DynamicSpawnerLimiterService {
     @Getter
     private final Map<String, Map<Integer, Integer>> limiters = new HashMap<>();
 
@@ -58,7 +52,6 @@ public class DynamicSpawnerLimiterService implements Listener {
     @OnPostEnable
     public void onPostEnable() {
         if(SBA.isBroken())return;
-        SBA.getInstance().registerListener(this);
         GameStartedEvent.handle(SBA.getPluginInstance(), this::onGameStart);
         load();
     }
@@ -88,12 +81,11 @@ public class DynamicSpawnerLimiterService implements Listener {
 
     public void onGameStart(GameStartedEvent event) {
         final var game = event.getGame();
-        setAccordingly(game, false);
-    }
-
-    @EventHandler
-    public void onSpawnerUpgrade(SBASpawnerTierUpgradeEvent event) {
-        setAccordingly(event.getGame(), true);
+        for (var spawner : game.getItemSpawners()) {
+            if (spawner.getItemSpawnerType() != null) {
+                applyTier(spawner, getStartingTier(game, spawner));
+            }
+        }
     }
 
     public int getStartingTier(LocalGame game, ItemSpawner spawner)
@@ -106,33 +98,12 @@ public class DynamicSpawnerLimiterService implements Listener {
         }
         return 1;
     }
-    private int getTier(LocalGame game, ItemSpawner spawner) {
-        var arena = ArenaManager.getInstance().get(game.getName()).orElse(null);
-        if (arena == null) return getStartingTier(game, spawner);
 
-        var rotating = ((Arena) arena).getRotatingGenerators().stream()
-                .map(iRotatingGenerator -> (RotatingGenerator) iRotatingGenerator)
-                .filter(generator -> generator.getItemSpawner() == spawner).findFirst();
-
-        if (rotating.isPresent())
-            return rotating.get().getTierLevel();
-        else
-            return 1;
-    }
-
-    public void setAccordingly(LocalGame game, boolean isUpgraded) {
-        for (var spawner : game.getItemSpawners()) {
-            if (spawner.getItemSpawnerType() == null) {
-                // Spawners with no valid type should be skipped
-                continue;
-            }
-            var material = spawner.getItemSpawnerType().configKey().toLowerCase();
-            if (limiters.containsKey(material)) {
-                var limiter = limiters.get(material);
-                var tier = getTier(game, spawner);
-                if (limiter.containsKey(tier))
-                    BedWarsRuntime.setLimit(spawner, limiter.get(tier));
-            }
-        }
+    // Apply only after the upgrade was accepted, even if floating holograms are off.
+    public void applyTier(ItemSpawner spawner, int tier) {
+        if (spawner.getTier() != tier) spawner.setTier(tier);
+        var material = spawner.getItemSpawnerType().configKey().toLowerCase(java.util.Locale.ROOT);
+        var limit = limiters.getOrDefault(material, Map.of()).get(tier);
+        if (limit != null) BedWarsRuntime.setLimit(spawner, limit);
     }
 }

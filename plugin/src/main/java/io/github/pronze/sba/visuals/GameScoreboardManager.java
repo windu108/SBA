@@ -146,6 +146,7 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
         final var teamName = playerTeam == null ? "" : playerTeam.getName();
         final var teamStatus = playerTeam != null ? getTeamBedStatus(playerTeam) : null;
 
+        var upcoming = arena.getTask(GeneratorTask.class).orElseThrow().upcomingEvent();
         scoreboard_lines.stream()
                 .filter(Objects::nonNull)
                 .forEach(line -> {
@@ -167,8 +168,6 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
                         return;
                     }
 
-                    final var generatorTask = arena.getTask(GeneratorTask.class).orElseThrow();
-
                     line = line
                             .replace("%team%", teamName)
                             .replace("%beds%", currentBedDestroys)
@@ -180,10 +179,10 @@ public class GameScoreboardManager implements io.github.pronze.sba.manager.Score
                             .replace("%formattime%", BedWarsRuntime.timeLeft(game))
                             .replace("%game%", game.getName())
                             .replace("%team_bed_status%", teamStatus == null ? "" : teamStatus)
-                            .replace("%tier_task%", generatorTask.getNextTierName())
-                            .replace("%tier_time%", generatorTask.getTimeLeftForNextEvent())
-                            .replace("%tier%", generatorTask.getNextTierName()
-                                    .replace("-", " ") + " in §a" + generatorTask.getTimeLeftForNextEvent());
+                            .replace("%tier_task%", upcoming.name())
+                            .replace("%tier_time%", upcoming.time())
+                            .replace("%tier%", upcoming.name()
+                                    .replace("-", " ") + " in §a" + upcoming.time());
 
                     lines.add(line);
                 });

@@ -24,6 +24,8 @@ public class MessageKeys {
     public static final String[] PARTY_MESSAGE_LEADER_JOIN_LEAVE = {"party", "message", "leader-join-leave"};
     public static final String[] PARTY_CHAT_FORMAT = {"party", "chat-format"};
     public static final String[] GAMES_INV_DISABLED = {"gamesinv","disabled"};
+    public static final String[] BEDS_BREAK_MESSAGE = {"beds-break"};
+    public static final String[] SUDDEN_DEATH_MESSAGE = {"sudden-death"};
     public static final String[] GAME_END_MESSAGE = {"game-end"};
     public static final String[] DIAMOND = {"diamond"};
     public static final String[] EMERALD = {"emerald"};

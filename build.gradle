@@ -111,8 +111,12 @@ subprojects {
         compileOnly 'org.jetbrains:annotations:23.0.0'
         compileOnly 'com.destroystokyo.paper:paper-api:' + PAPER_LEGACY_VERSION + '-R0.1-SNAPSHOT'
         // Use the distributed plugin so ScreamingLib's relocated API types match the server.
+        def bedWarsPath = "../BedWars/plugin/bukkit/build/libs/BedWars-bukkit-${BEDWARS_VERSION}"
+        def localBedWars = ['shops', 'generators', 'finale', 'dev']
+                .collect { rootProject.file("${bedWarsPath}-${it}.jar") }
+                .find { it.isFile() }
         def bedWarsJar = rootProject.file(findProperty('bedWarsJar') ?:
-                "../BedWars/plugin/bukkit/build/libs/BedWars-bukkit-${BEDWARS_VERSION}-dev.jar")
+                localBedWars ?: "${bedWarsPath}-dev.jar")
         if (bedWarsJar.isFile()) {
             compileOnly files(bedWarsJar)
         } else if (hasProperty('bedWarsJar')) {

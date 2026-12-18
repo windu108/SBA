@@ -1,6 +1,12 @@
 package io.github.pronze.sba.game.tasks;
 
+import io.github.pronze.sba.config.SBAConfig;
 import io.github.pronze.sba.game.GameStorage;
+import io.github.pronze.sba.game.PermanentArmor;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import io.github.pronze.sba.service.DynamicSpawnerLimiterService;
 import io.github.pronze.sba.game.IArena;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -15,6 +21,8 @@ import org.screamingsandals.bedwars.api.game.ItemSpawnerTypeHolder;
 import org.screamingsandals.bedwars.api.game.LocalGame;
 import org.screamingsandals.bedwars.api.player.BWPlayer;
 import org.screamingsandals.bedwars.api.types.server.LocationHolder;
+import org.screamingsandals.bedwars.game.ItemSpawnerImpl;
+import org.screamingsandals.bedwars.game.ItemSpawnerTypeHolderImpl;
 
 import java.io.InputStreamReader;
 import java.lang.reflect.InvocationHandler;
@@ -76,13 +84,26 @@ public class TeamEffectsTest {
         return player;
     }
 
+    private final Set<ItemSpawner> diamondForges = new HashSet<>();
+
     private ItemSpawner generator(Team owner, String name, double x) {
         var type = stub(ItemSpawnerTypeHolder.class, (p, m, a) -> name);
         double[] amount = {1.0};
+        long initial = switch (name) {
+            case "diamond" -> 600;
+            case "emerald" -> 1200;
+            case "gold" -> 160;
+            default -> 20;
+        };
+        long[] interval = {initial};
         return stub(ItemSpawner.class, (p, m, a) -> switch (m.getName()) {
             case "getTeam" -> owner;
+            case "enableDiamondForge" -> "gold".equals(name) && diamondForges.add((ItemSpawner) p);
             case "getLocation" -> at(x);
             case "getItemSpawnerType" -> type;
+            case "getInitialIntervalTicks" -> initial;
+            case "getIntervalTicks" -> interval[0];
+            case "setIntervalTicks" -> interval[0] = (long) a[0];
             case "getAmountPerSpawn" -> amount[0];
             case "setAmountPerSpawn" -> amount[0] = (double) a[0];
             default -> InvocationHandler.invokeDefault(p, m, a);
@@ -94,12 +115,52 @@ public class TeamEffectsTest {
         assertNotNull(stream);
         var items = YamlConfiguration.loadConfiguration(new InputStreamReader(stream, StandardCharsets.UTF_8))
                 .getMapList("data");
-        assertEquals(10, items.size());
+        assertEquals(8, items.size());
         return items;
     }
 
     @Test
-    public void allThreeForgeOffersUseBedWarsOutputAndDoNotUpgradeOpponents() {
+    public void boughtArmorSurvivesRepeatedRespawnsOnlyForTheBuyerInThisMatch() {
+        var config = new SBAConfig(null) {
+            @Override public void loadDefaults() {}
+            @Override public Boolean getBoolean(String path, boolean fallback) { return fallback; }
+        };
+        var buyer = UUID.randomUUID();
+        var slots = new HashMap<String, Material>();
+        var inventory = stub(PlayerInventory.class, (self, method, args) -> {
+            slots.put(method.getName(), ((ItemStack) args[0]).getType());
+            return null;
+        });
+        String firstTier = Material.getMaterial("COPPER_BOOTS") != null ? "COPPER" : "CHAINMAIL";
+        for (String tier : List.of(firstTier, "IRON", "DIAMOND")) {
+            var boots = Material.valueOf(tier + "_BOOTS");
+            var armor = PermanentArmor.from(boots, config.upgrades());
+            assertTrue(armor.covers("BOOTS"));
+            assertTrue(armor.covers("LEGGINGS"));
+            assertFalse(armor.covers("HELMET"));
+            assertFalse(armor.covers("CHESTPLATE"));
+            storage.setPurchasedArmor(buyer, armor);
+            for (int death = 0; death < 2; death++) {
+                slots.clear();
+                storage.getPurchasedArmor(buyer).equip(inventory);
+                assertEquals(Map.of("setBoots", boots, "setLeggings", Material.valueOf(tier + "_LEGGINGS")), slots);
+            }
+        }
+        assertNull(storage.getPurchasedArmor(UUID.randomUUID()));
+        assertNull(new GameStorage(game).getPurchasedArmor(buyer));
+    }
+
+    @Test
+    public void customForgeButtonsStillAcceptIndependentLevelKeys() {
+        var iron = generator(base, "iron", 5);
+        assertTrue(storage.buyLegacyForge(base, List.of(iron), List.of("iron"), 0.1, 2.5));
+        assertFalse(storage.buyLegacyForge(base, List.of(iron), List.of("iron"), 0.1, 2.5));
+        assertEquals(1.1, iron.getAmountPerSpawn(), 0.0001);
+        assertEquals(0, storage.getForgeLevel(base));
+    }
+
+    @Test
+    public void forgeUsesNearestOfEachTypeRegardlessOfOwnerAndNeverBoostsDiamondSpawners() {
         var iron = generator(base, "iron", 5);
         var gold = generator(null, "gold", 7);
         var distantGold = generator(null, "gold", 25);
@@ -107,27 +168,95 @@ public class TeamEffectsTest {
         var other = generator(opponents, "iron", 1);
         var neutral = generator(null, "iron", 2);
         var spawners = List.of(iron, gold, distantGold, diamond, other, neutral);
-        var shop = shop();
+        GameStorage.initializeForges(spawners);
+        assertEquals(40, other.getIntervalTicks());
+        assertEquals(280, gold.getIntervalTicks());
+        assertEquals(600, diamond.getIntervalTicks());
+        var entry = shop().get(3);
+        assertEquals("4 of emerald", entry.get("price"));
+        var forge = (Map<?, ?>) entry.get("properties");
+        assertEquals("forge", forge.get("name"));
+        var tiers = (List<?>) forge.get("tiers");
+        assertEquals(3, tiers.size());
+        assertFalse(storage.buyForge(base, spawners, List.of("iron"), 0.2, 2, false));
+        assertFalse(storage.buyForge(base, List.of(), List.of("iron"), 0.1, 1, false));
+        assertEquals(0, storage.getForgeLevel(base));
         for (int tier = 1; tier <= 3; tier++) {
-            var entry = shop.get(2 + tier);
-            assertEquals((tier * 4) + " of emerald", entry.get("price"));
-            var data = (Map<?, ?>) entry.get("properties");
-            assertEquals("forge", data.get("name"));
+            var data = (Map<?, ?>) tiers.get(tier - 1);
+            assertEquals(List.of("Forge I", "Forge II", "Diamond Forge").get(tier - 1), data.get("title"));
+            if (tier > 1) assertEquals(tier * 4, data.get("price"));
             var types = ((List<?>) data.get("type")).stream().map(Object::toString).toList();
             double add = ((Number) data.get("add-levels")).doubleValue();
-            double max = ((Number) data.get("max-level")).doubleValue();
-            assertTrue(storage.buyForge(base, spawners, types, add, max));
-            assertFalse(storage.buyForge(base, spawners, types, add, max));
+            boolean bonus = Boolean.TRUE.equals(data.get("bonus-diamond"));
+            assertEquals(tier == 3, bonus);
+            if (bonus) {
+                assertEquals(List.of("gold"), types);
+                assertFalse(storage.buyForge(base, List.of(diamond), types, add, tier, true));
+                assertEquals(2, storage.getForgeLevel(base));
+            }
+            assertTrue(storage.buyForge(base, spawners, types, add, tier, bonus));
+            assertEquals(new int[]{40, 30, 20, 20}[tier], other.getIntervalTicks());
+            assertEquals(new int[]{280, 220, 180, 140}[tier], gold.getIntervalTicks());
+            assertEquals(tier, storage.getForgeLevel(base));
+            assertEquals(0, storage.getForgeLevel(opponents));
+            assertFalse(storage.buyForge(base, spawners, types, add, tier, bonus));
+            assertEquals(bonus ? Set.of(gold) : Set.of(), diamondForges);
         }
-        assertEquals(1.3, iron.getAmountPerSpawn(), 0.0001);
-        assertEquals(1.6, gold.getAmountPerSpawn(), 0.0001);
-        assertEquals(1.3, diamond.getAmountPerSpawn(), 0.0001);
-        for (var untouched : List.of(other, neutral, distantGold)) {
+        assertEquals(1.0, other.getAmountPerSpawn(), 0.0001);
+        assertEquals(1.0, gold.getAmountPerSpawn(), 0.0001);
+        assertEquals(1.0, diamond.getAmountPerSpawn(), 0.0001);
+        for (var untouched : List.of(iron, neutral, distantGold)) {
             assertEquals(1.0, untouched.getAmountPerSpawn(), 0.0001);
         }
-        assertFalse(storage.buyForge(opponents, List.of(iron), List.of("iron"), 0.1, 1));
-        assertTrue(storage.buyForge(opponents, spawners, List.of("iron"), 0.1, 1));
-        assertTrue(new GameStorage(game).buyForge(base, spawners, List.of("iron"), 0.1, 1));
+        assertEquals(40, iron.getIntervalTicks());
+        assertEquals(40, neutral.getIntervalTicks());
+        assertEquals(280, distantGold.getIntervalTicks());
+        assertEquals(600, diamond.getIntervalTicks());
+        assertTrue(storage.buyForge(opponents, spawners, List.of("gold"), 0.1, 1, false));
+        assertEquals(220, distantGold.getIntervalTicks());
+        assertEquals(140, gold.getIntervalTicks());
+        GameStorage.initializeForges(spawners);
+        assertEquals(40, other.getIntervalTicks());
+        assertEquals(280, gold.getIntervalTicks());
+        assertTrue(new GameStorage(game).buyForge(base, spawners, List.of("iron"), 0.1, 1, false));
+    }
+
+    @Test
+    public void olderMenuDiamondForgeAlsoUsesNearestGold() {
+        var gold = generator(null, "gold", 5);
+        var diamond = generator(null, "diamond", 1);
+        GameStorage.initializeForges(List.of(gold, diamond));
+        assertTrue(storage.buyLegacyForge(base, List.of(gold, diamond), List.of("diamond", "gold"), 0.3, 3));
+        assertEquals(Set.of(gold), diamondForges);
+        assertEquals(1, gold.getAmountPerSpawn(), 0.0001);
+        assertEquals(140, gold.getIntervalTicks());
+        assertEquals(1, diamond.getAmountPerSpawn(), 0.0001);
+    }
+
+    @Test
+    public void tierAndCapacityAdvanceTogetherWithoutFloatingDisplays() {
+        var limits = new DynamicSpawnerLimiterService();
+        limits.getLimiters().put("diamond", Map.of(1, 4, 2, 6));
+        var spawner = new ItemSpawnerImpl(null, new ItemSpawnerTypeHolderImpl("diamond"));
+        limits.applyTier(spawner, 1);
+        assertEquals(4, spawner.getMaxSpawnedResources());
+        limits.applyTier(spawner, 2);
+        assertEquals(2, spawner.getTier());
+        assertEquals(6, spawner.getMaxSpawnedResources());
+    }
+
+    @Test
+    public void timedUpgradesShortenIntervalsWithoutAddingRandomExtraItems() {
+        var diamond = generator(null, "diamond", 5);
+        var emerald = generator(null, "emerald", 10);
+        for (int tier = 1; tier <= 3; tier++) {
+            GeneratorTask.applyRate(diamond, tier, 0.25);
+            GeneratorTask.applyRate(emerald, tier, 0.25);
+            assertEquals(new int[]{600, 480, 400, 343}[tier], diamond.getIntervalTicks());
+            assertEquals(new int[]{1200, 960, 800, 686}[tier], emerald.getIntervalTicks());
+            assertEquals(1, diamond.getAmountPerSpawn(), 0);
+            assertEquals(1, emerald.getAmountPerSpawn(), 0);
+        }
     }
 
     @Test
@@ -189,7 +318,7 @@ public class TeamEffectsTest {
         var member = add(base, false, 15);
         var spectator = add(base, true, 2);
         var enemy = add(opponents, false, 3);
-        var data = (Map<?, ?>) shop().get(9).get("properties");
+        var data = (Map<?, ?>) shop().get(7).get("properties");
         var trap = new CustomTrap();
         trap.setIdentifier(data.get("identifier").toString());
         trap.setTarget(data.get("target").toString());
